@@ -52,13 +52,11 @@ async def create_transcription(
     if not content:
         raise HTTPException(status_code=400, detail={"code": "empty_audio", "message": "The uploaded audio file is empty."})
     try:
-        result = transcribe_audio(file.filename or "audio.bin", content, file.content_type)
+        result = transcribe_audio(file.filename or "audio.bin", content, file.content_type, language)
     except ProviderNotConfigured:
         raise HTTPException(status_code=503, detail={"code": "provider_not_configured", "message": "Configure OPENAI_API_KEY on the ALPHA server."})
     except Exception as exc:
         raise HTTPException(status_code=502, detail={"code": "transcription_failed", "message": "The audio provider could not complete the transcription."}) from exc
-    if language:
-        result["requested_language"] = language
     return result
 
 
