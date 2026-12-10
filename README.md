@@ -7,6 +7,7 @@ ALPHA is an independent audio platform and Hebrew-first voice engine. It connect
 - FastAPI service with health and capability endpoints.
 - Local-first Hebrew text-to-speech through a separately hosted BlueTTS/BlueV3 ONNX runtime.
 - Voice catalog discovery through the local TTS runtime.
+- Local voice-over finishing endpoint using FFmpeg high-pass/low-pass filtering, gentle compression and loudness normalization.
 - Hebrew is the default language; voice, speed and output format are configurable.
 - The API process does not load GPU models. It calls the local inference server.
 - No automatic cloud fallback when the local TTS runtime is unavailable.
@@ -47,6 +48,7 @@ The local speech server listens on 127.0.0.1:8200 by default. ALPHA reads this a
 - `GET /v1/capabilities` — configured and planned capabilities.
 - `GET /v1/audio/voices` — local voice catalog.
 - `POST /v1/audio/speech` — local speech synthesis. JSON fields: text, voice, language, speed, response_format.
+- `POST /v1/audio/voiceover/master` — creates a non-destructive 48 kHz mono PCM voice-over master from an uploaded audio file.
 - `POST /v1/audio/transcriptions` — optional external transcription adapter.
 
 Default speech settings: Hebrew, voice `noa`, speed 1.0 and WAV output. WAV is the preferred working format for editing. MP3, Opus and FLAC depend on the local runtime's installed encoders.
