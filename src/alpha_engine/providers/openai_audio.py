@@ -1,6 +1,7 @@
 """OpenAI Audio API adapter. Credentials are read only from environment configuration."""
 
 from io import BytesIO
+
 from openai import OpenAI
 
 from alpha_engine.config import settings
