@@ -1,27 +1,29 @@
 """ALPHA HTTP API."""
-
 import secrets
+from typing import Literal
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
 from alpha_engine import __version__
 from alpha_engine.config import settings
-from alpha_engine.providers.openai_audio import (
-    ProviderNotConfigured,
-    synthesize_speech,
-    transcribe_audio,
+from alpha_engine.providers.blue_tts_local import (
+    BlueTTSLocalProvider,
+    LocalTTSRejected,
+    LocalTTSUnavailable,
 )
+from alpha_engine.providers.openai_audio import ProviderNotConfigured, transcribe_audio
 
 _bearer = HTTPBearer(auto_error=False)
 _AUDIO_TYPES = {"application/octet-stream"}
 _MAX_TEXT_LENGTH = 4000
+_FORMATS = {"wav": "audio/wav", "mp3": "audio/mpeg", "opus": "audio/opus", "flac": "audio/flac"}
 
 app = FastAPI(
     title="ALPHA",
-    description="Independent audio, speech, and language engine",
+    description="Independent local-first audio, speech, and language engine",
     version=__version__,
     docs_url="/docs" if settings.environment != "production" else None,
     redoc_url=None,
@@ -30,17 +32,16 @@ app = FastAPI(
 
 class SpeechRequest(BaseModel):
     text: str = Field(min_length=1, max_length=_MAX_TEXT_LENGTH)
-    voice: str | None = Field(default=None, min_length=1, max_length=64)
+    voice: str = Field(default="noa", min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
+    language: str = Field(default="he", min_length=2, max_length=12)
+    speed: float = Field(default=1.0, ge=0.5, le=2.0)
+    response_format: Literal["wav", "mp3", "opus", "flac"] = "wav"
 
 
 def require_api_access(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
 ) -> None:
-    """Require a constant-time checked bearer token when configured.
-
-    Local development can run without a token. Production fails closed if the
-    server token is missing, rather than accidentally exposing the API.
-    """
+    """Require a constant-time checked bearer token when configured."""
     expected = settings.api_token
     if not expected:
         if settings.environment == "production":
@@ -66,18 +67,29 @@ def health() -> dict:
 
 @app.get("/v1/capabilities", dependencies=[Depends(require_api_access)])
 def capabilities() -> dict:
-    configured = bool(settings.openai_api_key)
+    local_tts_selected = settings.tts_provider == "blue_tts_local"
     return {
         "service": "alpha",
         "version": __version__,
-        "defaults": {"language": settings.default_language},
+        "defaults": {"language": settings.default_language, "speech_provider": settings.tts_provider},
         "limits": {"max_upload_bytes": settings.max_upload_bytes},
         "capabilities": {
-            "audio.transcription": {"available": configured, "provider": "openai"},
-            "audio.speech": {"available": configured, "provider": "openai"},
-            "language.text": {"available": False, "status": "planned"},
-            "audio.diarization": {"available": False, "status": "planned"},
+            "audio.transcription": {
+                "available": bool(settings.openai_api_key),
+                "provider": "openai",
+                "mode": "optional_external",
+            },
+            "audio.speech": {
+                "available": local_tts_selected,
+                "provider": settings.tts_provider,
+                "runtime": "local",
+                "status": "configured_not_health_checked" if local_tts_selected else "not_configured",
+            },
+            "audio.voice_catalog": {"available": local_tts_selected, "provider": settings.tts_provider},
+            "audio.voice_cloning": {"available": False, "status": "planned_consent_workflow_required"},
+            "audio.emotion_control": {"available": False, "status": "planned_model_evaluation_required"},
             "audio.voice_conversion": {"available": False, "status": "planned"},
+            "audio.diarization": {"available": False, "status": "planned"},
         },
     }
 
@@ -115,24 +127,46 @@ async def create_transcription(
             selected_language,
         )
     except ProviderNotConfigured:
-        raise HTTPException(status_code=503, detail={"code": "provider_not_configured", "message": "Configure OPENAI_API_KEY on the ALPHA server."})
+        raise HTTPException(status_code=503, detail={"code": "provider_not_configured", "message": "The optional transcription provider is not configured."})
     except Exception as exc:
         raise HTTPException(status_code=502, detail={"code": "transcription_failed", "message": "The audio provider could not complete the transcription."}) from exc
     return {**result, "language": selected_language}
+
+
+@app.get("/v1/audio/voices", dependencies=[Depends(require_api_access)])
+def list_audio_voices() -> dict:
+    if settings.tts_provider != "blue_tts_local":
+        raise HTTPException(status_code=503, detail={"code": "local_tts_not_configured", "message": "The local speech provider is not configured."})
+    try:
+        voices = BlueTTSLocalProvider().list_voices()
+    except LocalTTSUnavailable as exc:
+        raise HTTPException(status_code=503, detail={"code": "local_tts_unavailable", "message": str(exc)}) from exc
+    return {"provider": "blue_tts_local", "language_default": "he", "catalog": voices}
 
 
 @app.post("/v1/audio/speech", dependencies=[Depends(require_api_access)])
 def create_speech(request: SpeechRequest) -> Response:
     if not request.text.strip():
         raise HTTPException(status_code=422, detail={"code": "empty_text", "message": "Text must contain non-whitespace characters."})
+    if settings.tts_provider != "blue_tts_local":
+        raise HTTPException(status_code=503, detail={"code": "local_tts_not_configured", "message": "ALPHA is configured for local-first speech and has no automatic cloud fallback."})
+
     try:
-        audio = synthesize_speech(request.text, request.voice)
-    except ProviderNotConfigured:
-        raise HTTPException(status_code=503, detail={"code": "provider_not_configured", "message": "Configure OPENAI_API_KEY on the ALPHA server."})
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail={"code": "speech_generation_failed", "message": "The audio provider could not generate speech."}) from exc
+        audio = BlueTTSLocalProvider().synthesize(
+            request.text,
+            voice=request.voice,
+            language=request.language,
+            speed=request.speed,
+            response_format=request.response_format,
+        )
+    except LocalTTSUnavailable as exc:
+        raise HTTPException(status_code=503, detail={"code": "local_tts_unavailable", "message": str(exc)}) from exc
+    except LocalTTSRejected as exc:
+        raise HTTPException(status_code=422, detail={"code": "local_tts_rejected", "message": str(exc)}) from exc
+
+    media_type = _FORMATS[request.response_format]
     return Response(
         content=audio,
-        media_type="audio/mpeg",
-        headers={"Content-Disposition": 'attachment; filename="alpha-speech.mp3"'},
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="alpha-speech.{request.response_format}"'},
     )
