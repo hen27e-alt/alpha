@@ -125,3 +125,25 @@ def test_protected_api_requires_bearer_token_when_configured(monkeypatch):
         headers={"Authorization": "Bearer test-secret"},
     )
     assert response.status_code == 200
+
+
+
+def test_voiceover_mastering_endpoint_returns_wav(monkeypatch):
+    import alpha_engine.main as main
+
+    monkeypatch.setattr(main, "master_voiceover_audio", lambda content: b"RIFF-mastered")
+    response = client.post(
+        "/v1/audio/voiceover/master",
+        files={"file": ("narration.wav", b"raw-audio", "audio/wav")},
+    )
+    assert response.status_code == 200
+    assert response.content == b"RIFF-mastered"
+    assert response.headers["content-type"].startswith("audio/wav")
+
+
+def test_voiceover_mastering_rejects_non_audio(monkeypatch):
+    response = client.post(
+        "/v1/audio/voiceover/master",
+        files={"file": ("notes.txt", b"text", "text/plain")},
+    )
+    assert response.status_code == 415
