@@ -8,6 +8,12 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
 from alpha_engine import __version__
+from alpha_engine.audio_processing import (
+    AudioProcessingFailed,
+    AudioProcessingUnavailable,
+    ffmpeg_available,
+    master_voiceover_audio,
+)
 from alpha_engine.config import settings
 from alpha_engine.providers.blue_tts_local import (
     BlueTTSLocalProvider,
@@ -86,6 +92,7 @@ def capabilities() -> dict:
                 "status": "configured_not_health_checked" if local_tts_selected else "not_configured",
             },
             "audio.voice_catalog": {"available": local_tts_selected, "provider": settings.tts_provider},
+            "audio.voiceover_mastering": {"available": ffmpeg_available(), "engine": "ffmpeg", "profile": "voiceover_clean"},
             "audio.voice_cloning": {"available": False, "status": "planned_consent_workflow_required"},
             "audio.emotion_control": {"available": False, "status": "planned_model_evaluation_required"},
             "audio.voice_conversion": {"available": False, "status": "planned"},
@@ -169,4 +176,30 @@ def create_speech(request: SpeechRequest) -> Response:
         content=audio,
         media_type=media_type,
         headers={"Content-Disposition": f'attachment; filename="alpha-speech.{request.response_format}"'},
+    )
+
+
+@app.post("/v1/audio/voiceover/master", dependencies=[Depends(require_api_access)])
+async def master_voiceover(file: UploadFile = File(...)) -> Response:
+    content_type = (file.content_type or "").lower()
+    if not (content_type.startswith("audio/") or content_type == "application/octet-stream"):
+        raise HTTPException(
+            status_code=415,
+            detail={"code": "unsupported_media_type", "message": "Upload an audio file."},
+        )
+    content = await file.read(settings.max_upload_bytes + 1)
+    if not content:
+        raise HTTPException(status_code=400, detail={"code": "empty_audio", "message": "The uploaded audio file is empty."})
+    if len(content) > settings.max_upload_bytes:
+        raise HTTPException(status_code=413, detail={"code": "audio_too_large", "message": "The audio upload exceeds ALPHA_MAX_UPLOAD_BYTES."})
+    try:
+        mastered = master_voiceover_audio(content)
+    except AudioProcessingUnavailable as exc:
+        raise HTTPException(status_code=503, detail={"code": "audio_processing_unavailable", "message": str(exc)}) from exc
+    except AudioProcessingFailed as exc:
+        raise HTTPException(status_code=422, detail={"code": "audio_processing_failed", "message": str(exc)}) from exc
+    return Response(
+        content=mastered,
+        media_type="audio/wav",
+        headers={"Content-Disposition": 'attachment; filename="alpha-voiceover-master.wav"'},
     )
