@@ -16,14 +16,22 @@ def _client() -> OpenAI:
     return OpenAI(api_key=settings.openai_api_key)
 
 
-def transcribe_audio(filename: str, content: bytes, content_type: str | None) -> dict:
+def transcribe_audio(
+    filename: str,
+    content: bytes,
+    content_type: str | None,
+    language: str | None = None,
+) -> dict:
     client = _client()
     audio_file = (filename, BytesIO(content), content_type or "application/octet-stream")
-    result = client.audio.transcriptions.create(
-        model=settings.transcription_model,
-        file=audio_file,
-        response_format="json",
-    )
+    options = {
+        "model": settings.transcription_model,
+        "file": audio_file,
+        "response_format": "json",
+    }
+    if language:
+        options["language"] = language
+    result = client.audio.transcriptions.create(**options)
     return {"text": result.text, "model": settings.transcription_model}
 
 
