@@ -1,6 +1,7 @@
+from types import SimpleNamespace
+
 from fastapi.testclient import TestClient
 
-from alpha_engine.config import settings
 from alpha_engine.main import app
 
 client = TestClient(app)
@@ -41,7 +42,9 @@ def test_transcription_rejects_non_audio_upload():
 
 
 def test_transcription_requires_provider_configuration(monkeypatch):
-    monkeypatch.setattr(settings, "openai_api_key", "")
+    import alpha_engine.providers.openai_audio as provider
+
+    monkeypatch.setattr(provider, "settings", SimpleNamespace(openai_api_key=""))
     response = client.post(
         "/v1/audio/transcriptions",
         files={"file": ("sample.wav", b"audio-data", "audio/wav")},
@@ -51,7 +54,13 @@ def test_transcription_requires_provider_configuration(monkeypatch):
 
 
 def test_protected_api_requires_bearer_token_when_configured(monkeypatch):
-    monkeypatch.setattr(settings, "api_token", "test-secret")
+    import alpha_engine.main as main
+
+    monkeypatch.setattr(
+        main,
+        "settings",
+        SimpleNamespace(api_token="test-secret", openai_api_key=""),
+    )
     response = client.get("/v1/capabilities")
     assert response.status_code == 401
     response = client.get(
@@ -59,4 +68,3 @@ def test_protected_api_requires_bearer_token_when_configured(monkeypatch):
         headers={"Authorization": "Bearer test-secret"},
     )
     assert response.status_code == 200
-    monkeypatch.setattr(settings, "api_token", "")
