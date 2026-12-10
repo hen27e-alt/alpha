@@ -22,6 +22,9 @@ The current BlueTTS documentation explicitly says it does not provide reliable e
 - GET /v1/audio/voices: proxies the local engine's available voice catalog.
 - GET /v1/capabilities: reports the configured TTS provider and local-first status.
 
+## Voice-over sound finishing
+The first sound-processing stage is a deterministic local FFmpeg chain exposed at POST /v1/audio/voiceover/master. It applies a gentle high-pass/low-pass cleanup, compression and EBU-style loudness normalization, then writes a new 48 kHz mono 24-bit PCM WAV master. The source upload is not overwritten. This is a consistent voice-over finishing preset, not a replacement for a full multitrack DAW, detailed EQ, de-essing, room correction or music mastering; those are later stages.
+
 ## Voice identity and consent
 Stock voices are catalog entries. User voice profiles and voice cloning are not exposed as an unrestricted public endpoint in this phase. The next phase must add explicit owner consent, proof/attestation metadata, revocation, tenant isolation, encrypted reference audio, retention/deletion policy and audit events before enabling cloning in a multi-user product.
 
