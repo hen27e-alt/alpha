@@ -1,0 +1,18 @@
+"""Environment-based configuration for ALPHA."""
+
+from dataclasses import dataclass
+import os
+
+
+@dataclass(frozen=True)
+class Settings:
+    app_name: str = "ALPHA"
+    environment: str = os.getenv("ALPHA_ENV", "development")
+    log_level: str = os.getenv("ALPHA_LOG_LEVEL", "INFO")
+    openai_api_key: str = os.getenv("OPENAI_API_KEY", "")
+    transcription_model: str = os.getenv("ALPHA_TRANSCRIPTION_MODEL", "gpt-4o-mini-transcribe")
+    speech_model: str = os.getenv("ALPHA_SPEECH_MODEL", "gpt-4o-mini-tts")
+    speech_voice: str = os.getenv("ALPHA_SPEECH_VOICE", "alloy")
+
+
+settings = Settings()
