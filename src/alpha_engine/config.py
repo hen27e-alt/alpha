@@ -1,12 +1,9 @@
 """Environment-based configuration for ALPHA."""
-
 from dataclasses import dataclass
 import os
-
 from dotenv import load_dotenv
 
 load_dotenv()
-
 
 @dataclass(frozen=True)
 class Settings:
@@ -20,6 +17,10 @@ class Settings:
     transcription_model: str = os.getenv("ALPHA_TRANSCRIPTION_MODEL", "gpt-4o-mini-transcribe")
     speech_model: str = os.getenv("ALPHA_SPEECH_MODEL", "gpt-4o-mini-tts")
     speech_voice: str = os.getenv("ALPHA_SPEECH_VOICE", "alloy")
-
+    # Local TTS is the default. No cloud fallback is performed when it is offline.
+    tts_provider: str = os.getenv("ALPHA_TTS_PROVIDER", "blue_tts_local").strip().lower()
+    local_tts_base_url: str = os.getenv("ALPHA_LOCAL_TTS_BASE_URL", "http://127.0.0.1:8200/v1").rstrip("/")
+    local_tts_api_key: str = os.getenv("ALPHA_LOCAL_TTS_API_KEY", "")
+    local_tts_timeout_seconds: float = float(os.getenv("ALPHA_LOCAL_TTS_TIMEOUT_SECONDS", "180"))
 
 settings = Settings()
