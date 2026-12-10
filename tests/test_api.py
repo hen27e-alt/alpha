@@ -59,7 +59,12 @@ def test_protected_api_requires_bearer_token_when_configured(monkeypatch):
     monkeypatch.setattr(
         main,
         "settings",
-        SimpleNamespace(api_token="test-secret", openai_api_key=""),
+        SimpleNamespace(
+            api_token="test-secret",
+            openai_api_key="",
+            default_language="he",
+            max_upload_bytes=25 * 1024 * 1024,
+        ),
     )
     response = client.get("/v1/capabilities")
     assert response.status_code == 401
