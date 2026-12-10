@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 
+from alpha_engine.config import settings
 from alpha_engine.main import app
 
 client = TestClient(app)
@@ -14,10 +15,11 @@ def test_health():
 def test_capabilities_are_explicit():
     response = client.get("/v1/capabilities")
     assert response.status_code == 200
-    data = response.json()["capabilities"]
-    assert "audio.transcription" in data
-    assert "audio.speech" in data
-    assert data["language.text"]["available"] is False
+    data = response.json()
+    assert data["defaults"]["language"] == "he"
+    assert "audio.transcription" in data["capabilities"]
+    assert "audio.speech" in data["capabilities"]
+    assert data["capabilities"]["language.text"]["available"] is False
 
 
 def test_transcription_rejects_empty_upload():
@@ -27,3 +29,34 @@ def test_transcription_rejects_empty_upload():
     )
     assert response.status_code == 400
     assert response.json()["detail"]["code"] == "empty_audio"
+
+
+def test_transcription_rejects_non_audio_upload():
+    response = client.post(
+        "/v1/audio/transcriptions",
+        files={"file": ("notes.txt", b"not audio", "text/plain")},
+    )
+    assert response.status_code == 415
+    assert response.json()["detail"]["code"] == "unsupported_media_type"
+
+
+def test_transcription_requires_provider_configuration(monkeypatch):
+    monkeypatch.setattr(settings, "openai_api_key", "")
+    response = client.post(
+        "/v1/audio/transcriptions",
+        files={"file": ("sample.wav", b"audio-data", "audio/wav")},
+    )
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "provider_not_configured"
+
+
+def test_protected_api_requires_bearer_token_when_configured(monkeypatch):
+    monkeypatch.setattr(settings, "api_token", "test-secret")
+    response = client.get("/v1/capabilities")
+    assert response.status_code == 401
+    response = client.get(
+        "/v1/capabilities",
+        headers={"Authorization": "Bearer test-secret"},
+    )
+    assert response.status_code == 200
+    monkeypatch.setattr(settings, "api_token", "")
