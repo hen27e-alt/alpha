@@ -4,9 +4,9 @@
 Deliver a working Hebrew-first local text-to-speech path before expanding into radio, podcasting or music production.
 
 ## First local engine
-BlueTTS / BlueV3 ONNX is the initial Hebrew TTS adapter. It supports Hebrew pronunciation normalization, multilingual output, streaming in its own runtime and reference-clip voice cloning. ALPHA integrates with its OpenAI-compatible local HTTP server so GPU/model loading remains outside the FastAPI API process.
+BlueTTS / BlueV3 ONNX is the initial Hebrew TTS adapter. Its current repository documents Hebrew pronunciation normalization, multilingual output, a local OpenAI-compatible HTTP server and reference-clip voice cloning. ALPHA integrates with that local HTTP server so model loading remains outside the FastAPI API process.
 
-The current BlueTTS engine does not provide reliable explicit emotion/style controls. ALPHA must not pretend those controls work. Emotion direction, advanced voice design and richer voice-to-voice workflows are subsequent engine capabilities and will be added behind the same provider contract after evaluation of suitable local models.
+The current BlueTTS documentation explicitly says it does not provide reliable explicit emotion/style controls. ALPHA must not pretend those controls work. Emotion direction, advanced voice design and richer voice-to-voice workflows are subsequent engine capabilities and will be added behind the same provider contract after evaluation of suitable local models.
 
 ## Runtime topology
 - ALPHA API: default port 8101.
@@ -14,7 +14,7 @@ The current BlueTTS engine does not provide reliable explicit emotion/style cont
 - Default provider: blue_tts_local.
 - Default language: Hebrew (he).
 - Default stock voice: noa; supported stock voice IDs are resolved from the local engine catalog.
-- Default output: WAV for lossless editing; MP3 may be requested when the local server supports it.
+- Default output: WAV for lossless editing; MP3, Opus or FLAC may be requested when the local server supports them.
 - No cloud fallback. An unavailable local runtime produces a clear 503 response.
 
 ## API
@@ -24,6 +24,9 @@ The current BlueTTS engine does not provide reliable explicit emotion/style cont
 
 ## Voice identity and consent
 Stock voices are catalog entries. User voice profiles and voice cloning are not exposed as an unrestricted public endpoint in this phase. The next phase must add explicit owner consent, proof/attestation metadata, revocation, tenant isolation, encrypted reference audio, retention/deletion policy and audit events before enabling cloning in a multi-user product.
+
+## Licensing gate
+The upstream BlueTTS code is MIT, but the model bundle includes components and voice data with separate licenses, including OpenRAIL-M and CC BY obligations. Before commercial distribution, record and approve every component license, attribution requirement and use restriction. The software license alone is not sufficient clearance for the complete model bundle.
 
 ## Quality gates
 - Israeli Hebrew pronunciation and natural prosody are evaluated with a fixed Hebrew test corpus.
