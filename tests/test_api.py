@@ -18,9 +18,10 @@ def test_capabilities_are_explicit():
     assert response.status_code == 200
     data = response.json()
     assert data["defaults"]["language"] == "he"
-    assert "audio.transcription" in data["capabilities"]
-    assert "audio.speech" in data["capabilities"]
-    assert data["capabilities"]["language.text"]["available"] is False
+    assert data["capabilities"]["audio.speech"]["provider"] == "blue_tts_local"
+    assert data["capabilities"]["audio.speech"]["runtime"] == "local"
+    assert data["capabilities"]["audio.voice_cloning"]["available"] is False
+    assert data["capabilities"]["audio.emotion_control"]["available"] is False
 
 
 def test_transcription_rejects_empty_upload():
@@ -53,6 +54,56 @@ def test_transcription_requires_provider_configuration(monkeypatch):
     assert response.json()["detail"]["code"] == "provider_not_configured"
 
 
+def test_local_speech_request_uses_local_provider(monkeypatch):
+    import alpha_engine.main as main
+
+    calls = {}
+
+    class FakeLocalProvider:
+        def synthesize(self, text, **kwargs):
+            calls["text"] = text
+            calls["kwargs"] = kwargs
+            return b"RIFF-local-wav"
+
+    monkeypatch.setattr(main, "BlueTTSLocalProvider", FakeLocalProvider)
+    response = client.post(
+        "/v1/audio/speech",
+        json={"text": "שלום, זאת בדיקת קריינות.", "voice": "noa", "language": "he", "speed": 1.0, "response_format": "wav"},
+    )
+    assert response.status_code == 200
+    assert response.content == b"RIFF-local-wav"
+    assert response.headers["content-type"].startswith("audio/wav")
+    assert calls["kwargs"]["language"] == "he"
+    assert calls["kwargs"]["voice"] == "noa"
+
+
+def test_local_speech_does_not_fallback_to_cloud_when_unavailable(monkeypatch):
+    import alpha_engine.main as main
+    from alpha_engine.providers.blue_tts_local import LocalTTSUnavailable
+
+    class OfflineProvider:
+        def synthesize(self, *args, **kwargs):
+            raise LocalTTSUnavailable("offline")
+
+    monkeypatch.setattr(main, "BlueTTSLocalProvider", OfflineProvider)
+    response = client.post("/v1/audio/speech", json={"text": "שלום"})
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "local_tts_unavailable"
+
+
+def test_voice_catalog_uses_local_provider(monkeypatch):
+    import alpha_engine.main as main
+
+    class FakeLocalProvider:
+        def list_voices(self):
+            return {"voices": ["noa", "adam"]}
+
+    monkeypatch.setattr(main, "BlueTTSLocalProvider", FakeLocalProvider)
+    response = client.get("/v1/audio/voices")
+    assert response.status_code == 200
+    assert response.json()["catalog"]["voices"] == ["noa", "adam"]
+
+
 def test_protected_api_requires_bearer_token_when_configured(monkeypatch):
     import alpha_engine.main as main
 
@@ -64,6 +115,7 @@ def test_protected_api_requires_bearer_token_when_configured(monkeypatch):
             openai_api_key="",
             default_language="he",
             max_upload_bytes=25 * 1024 * 1024,
+            tts_provider="blue_tts_local",
         ),
     )
     response = client.get("/v1/capabilities")
