@@ -8,8 +8,8 @@ from __future__ import annotations
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
-import shutil
 import subprocess
+import sys
 import tempfile
 
 from alpha_engine.config import settings
@@ -72,12 +72,13 @@ def transcribe_local(content: bytes, language: str | None = None) -> dict:
 
 
 def synthesize_local(text: str) -> bytes:
-    executable = shutil.which(settings.piper_executable)
-    model_path = Path(settings.piper_model_path).expanduser() if settings.piper_model_path else None
-    if not executable:
+    try:
+        from piper import PiperVoice  # noqa: F401
+    except ImportError as exc:
         raise LocalEngineUnavailable(
-            "Piper CLI was not found. Install the optional piper extra and ensure the piper executable is on PATH."
-        )
+            'Install local speech support with: pip install -e ".[piper]"'
+        ) from exc
+    model_path = Path(settings.piper_model_path).expanduser() if settings.piper_model_path else None
     if model_path is None or not model_path.is_file():
         raise LocalEngineUnavailable(
             "Set ALPHA_PIPER_MODEL to a downloaded Piper .onnx voice model. Voice models are not bundled."
@@ -85,8 +86,7 @@ def synthesize_local(text: str) -> bytes:
     with tempfile.TemporaryDirectory(prefix="alpha-piper-") as folder:
         output = Path(folder) / "speech.wav"
         result = subprocess.run(
-            [executable, "--model", str(model_path), "--output_file", str(output)],
-            input=text,
+            [sys.executable, "-m", "piper", "-m", str(model_path), "-f", str(output), "--", text],
             text=True,
             capture_output=True,
             timeout=180,
