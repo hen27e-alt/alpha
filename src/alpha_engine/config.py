@@ -23,7 +23,6 @@ class Settings:
     local_whisper_device: str = os.getenv("ALPHA_LOCAL_WHISPER_DEVICE", "cuda")
     local_whisper_compute_type: str = os.getenv("ALPHA_LOCAL_WHISPER_COMPUTE_TYPE", "float16")
     piper_model_path: str = os.getenv("ALPHA_PIPER_MODEL", "")
-    piper_executable: str = os.getenv("ALPHA_PIPER_EXECUTABLE", "piper")
 
 
 settings = Settings()
