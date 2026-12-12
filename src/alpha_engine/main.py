@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from alpha_engine import __version__
 from alpha_engine.config import settings
 from alpha_engine.operations import router as operations_router
+from alpha_engine.media_library import router as assets_router
 from alpha_engine.providers.local_audio import LocalEngineUnavailable, synthesize_local, transcribe_local
 from alpha_engine.providers.openai_audio import (
     ProviderNotConfigured,
@@ -22,6 +23,7 @@ app = FastAPI(
     version=__version__,
 )
 app.include_router(operations_router)
+app.include_router(assets_router)
 
 
 class SpeechRequest(BaseModel):
