@@ -52,3 +52,16 @@ def test_local_transcription_unavailable_returns_actionable_503(monkeypatch):
     )
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "local_engine_unavailable"
+
+
+def test_local_whisper_requires_preinstalled_model_path(tmp_path, monkeypatch):
+    from alpha_engine import config
+    from alpha_engine.providers.local_audio import LocalEngineUnavailable, transcribe_local
+
+    monkeypatch.setattr(config.settings, "local_whisper_model", str(tmp_path / "missing-model"))
+    try:
+        transcribe_local(b"sample audio bytes")
+    except LocalEngineUnavailable as exc:
+        assert "model not found" in str(exc)
+    else:
+        raise AssertionError("Missing local model should not trigger an implicit download.")
