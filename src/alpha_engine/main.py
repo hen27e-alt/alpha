@@ -1,12 +1,16 @@
 """ALPHA HTTP API."""
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from importlib.util import find_spec
+from pathlib import Path
+import shutil
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from alpha_engine import __version__
 from alpha_engine.config import settings
 from alpha_engine.operations import router as operations_router
+from alpha_engine.providers.local_audio import LocalEngineUnavailable, synthesize_local, transcribe_local
 from alpha_engine.providers.openai_audio import (
     ProviderNotConfigured,
     synthesize_speech,
@@ -33,13 +37,33 @@ def health() -> dict:
 
 @app.get("/v1/capabilities")
 def capabilities() -> dict:
-    configured = bool(settings.openai_api_key)
+    transcription_provider = settings.transcription_provider
+    speech_provider = settings.speech_provider
+    whisper_installed = find_spec("faster_whisper") is not None
+    piper_installed = bool(shutil.which(settings.piper_executable))
+    piper_model_ready = bool(settings.piper_model_path and Path(settings.piper_model_path).expanduser().is_file())
+    transcription_available = (
+        whisper_installed if transcription_provider == "local" else bool(settings.openai_api_key)
+    )
+    speech_available = (
+        piper_installed and piper_model_ready if speech_provider == "piper" else bool(settings.openai_api_key)
+    )
     return {
         "service": "alpha",
         "version": __version__,
         "capabilities": {
-            "audio.transcription": {"available": configured, "provider": "openai"},
-            "audio.speech": {"available": configured, "provider": "openai"},
+            "audio.transcription": {
+                "available": transcription_available,
+                "provider": "faster-whisper" if transcription_provider == "local" else "openai",
+                "model": settings.local_whisper_model if transcription_provider == "local" else settings.transcription_model,
+                "status": "ready" if transcription_available else "not_configured",
+            },
+            "audio.speech": {
+                "available": speech_available,
+                "provider": "piper" if speech_provider == "piper" else "openai",
+                "model": settings.piper_model_path if speech_provider == "piper" else settings.speech_model,
+                "status": "ready" if speech_available else "not_configured",
+            },
             "language.text": {"available": False, "status": "planned"},
         },
     }
@@ -53,10 +77,17 @@ async def create_transcription(
     content = await file.read()
     if not content:
         raise HTTPException(status_code=400, detail={"code": "empty_audio", "message": "The uploaded audio file is empty."})
+    if len(content) > 100 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail={"code": "audio_too_large", "message": "Maximum upload size is 100 MB."})
     try:
-        result = transcribe_audio(file.filename or "audio.bin", content, file.content_type, language)
+        if settings.transcription_provider == "local":
+            result = transcribe_local(content, language)
+        else:
+            result = transcribe_audio(file.filename or "audio.bin", content, file.content_type, language)
+    except LocalEngineUnavailable as exc:
+        raise HTTPException(status_code=503, detail={"code": "local_engine_unavailable", "message": str(exc)}) from exc
     except ProviderNotConfigured:
-        raise HTTPException(status_code=503, detail={"code": "provider_not_configured", "message": "Configure OPENAI_API_KEY on the ALPHA server."})
+        raise HTTPException(status_code=503, detail={"code": "provider_not_configured", "message": "Configure OPENAI_API_KEY or select a configured local provider."})
     except Exception as exc:
         raise HTTPException(status_code=502, detail={"code": "transcription_failed", "message": "The audio provider could not complete the transcription."}) from exc
     return result
@@ -65,9 +96,14 @@ async def create_transcription(
 @app.post("/v1/audio/speech")
 def create_speech(request: SpeechRequest) -> Response:
     try:
-        audio = synthesize_speech(request.text, request.voice)
+        local_piper = settings.speech_provider == "piper"
+        audio = synthesize_local(request.text) if local_piper else synthesize_speech(request.text, request.voice)
+    except LocalEngineUnavailable as exc:
+        raise HTTPException(status_code=503, detail={"code": "local_engine_unavailable", "message": str(exc)}) from exc
     except ProviderNotConfigured:
-        raise HTTPException(status_code=503, detail={"code": "provider_not_configured", "message": "Configure OPENAI_API_KEY on the ALPHA server."})
+        raise HTTPException(status_code=503, detail={"code": "provider_not_configured", "message": "Configure OPENAI_API_KEY or select a configured local provider."})
     except Exception as exc:
         raise HTTPException(status_code=502, detail={"code": "speech_generation_failed", "message": "The audio provider could not generate speech."}) from exc
-    return Response(content=audio, media_type="audio/mpeg", headers={"Content-Disposition": 'attachment; filename="alpha-speech.mp3"'})
+    extension = "wav" if settings.speech_provider == "piper" else "mp3"
+    media_type = "audio/wav" if extension == "wav" else "audio/mpeg"
+    return Response(content=audio, media_type=media_type, headers={"Content-Disposition": f'attachment; filename="alpha-speech.{extension}"'})
