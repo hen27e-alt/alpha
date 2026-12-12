@@ -88,6 +88,8 @@ export default function OperationsPanel({ workspace }: { workspace: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [filter, setFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -121,6 +123,13 @@ export default function OperationsPanel({ workspace }: { workspace: string }) {
     if (options && value != null) return options.find(option => option.value === String(value))?.label ?? "לא משויך";
     return value === null || value === undefined || value === "" ? "—" : String(value);
   };
+  const filteredRows = (data[selected] ?? []).filter(row => {
+    const query = filter.trim().toLocaleLowerCase();
+    const matchesText = !query || displayFields[selected].some(key => displayValue(key, row[key]).toLocaleLowerCase().includes(query));
+    const matchesStatus = statusFilter === "all" || String(row.status ?? "") === statusFilter;
+    return matchesText && matchesStatus;
+  });
+  const statusOptions = [...new Set((data[selected] ?? []).map(row => String(row.status ?? "")).filter(Boolean))].sort();
 
   const openCreate = () => { setEditing(null); setValues({}); setError(""); setNotice(""); setFormOpen(true); };
   const openEdit = (row: Row) => {
@@ -190,10 +199,13 @@ export default function OperationsPanel({ workspace }: { workspace: string }) {
       })}</div>
       <div className="ops-form-actions"><button className="ops-primary" type="submit" disabled={busy}><Save size={15}/> שמירה</button><button className="ops-secondary" type="button" onClick={() => setFormOpen(false)}>ביטול</button></div>
     </form>}
-    <div className="ops-list-head"><div><span className="section-kicker">LIVE DATABASE</span><h2>{labels[selected]}</h2></div><span className="ops-count">{data[selected]?.length ?? 0} רשומות</span></div>
-    {busy && !data[selected] ? <div className="ops-empty">טוען נתונים...</div> : (data[selected] ?? []).length === 0 ? <div className="ops-empty">עדיין אין רשומות. אפשר להוסיף את הרשומה הראשונה.</div> :
+    <div className="ops-list-head"><div><span className="section-kicker">LIVE DATABASE</span><h2>{labels[selected]}</h2></div><span className="ops-count">{filteredRows.length} מתוך {data[selected]?.length ?? 0} רשומות</span></div>
+    <div className="ops-filters"><input aria-label="חיפוש ברשומות" placeholder="חיפוש לפי שם, תפקיד, פרויקט..." value={filter} onChange={event => setFilter(event.target.value)} />
+      {statusOptions.length > 0 && <select aria-label="סינון לפי סטטוס" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="all">כל הסטטוסים</option>{statusOptions.map(status => <option key={status} value={status}>{status}</option>)}</select>}
+    </div>
+    {busy && !data[selected] ? <div className="ops-empty">טוען נתונים...</div> : (data[selected] ?? []).length === 0 ? <div className="ops-empty">עדיין אין רשומות. אפשר להוסיף את הרשומה הראשונה.</div> : filteredRows.length === 0 ? <div className="ops-empty">לא נמצאו רשומות התואמות לחיפוש או לסינון.</div> :
       <div className="ops-table-wrap"><table className="ops-table"><thead><tr>{displayFields[selected].map(key => <th key={key}>{readable(key, "") .split(":")[0]}</th>)}<th>פעולות</th></tr></thead><tbody>
-        {(data[selected] ?? []).map(row => <tr key={String(row.id)}>{displayFields[selected].map(key => <td key={key}>{displayValue(key, row[key])}</td>)}<td><div className="ops-row-actions"><button className="ops-icon-btn" onClick={() => openEdit(row)} aria-label="עריכה"><Pencil size={15}/></button><button className="ops-icon-btn danger" onClick={() => void remove(row)} aria-label="מחיקה"><Trash2 size={15}/></button></div></td></tr>)}
+        {filteredRows.map(row => <tr key={String(row.id)}>{displayFields[selected].map(key => <td key={key}>{displayValue(key, row[key])}</td>)}<td><div className="ops-row-actions"><button className="ops-icon-btn" onClick={() => openEdit(row)} aria-label="עריכה"><Pencil size={15}/></button><button className="ops-icon-btn danger" onClick={() => void remove(row)} aria-label="מחיקה"><Trash2 size={15}/></button></div></td></tr>)}
       </tbody></table></div>}
   </div>;
 }
