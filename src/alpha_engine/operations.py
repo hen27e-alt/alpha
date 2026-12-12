@@ -147,6 +147,7 @@ def _create(resource: str, payload: BaseModel) -> dict[str, Any]:
     with connection() as conn:
         try:
             if resource == "bookings":
+                conn.execute("BEGIN IMMEDIATE")
                 values["starts_at"] = _normalize_timestamp(values["starts_at"])
                 values["ends_at"] = _normalize_timestamp(values["ends_at"])
                 if values["ends_at"] <= values["starts_at"]:
@@ -177,6 +178,8 @@ def _patch(resource: str, item_id: int, body: PatchBody) -> dict[str, Any]:
     if not values or any(key not in allowed for key in values):
         raise HTTPException(422, detail={"code": "invalid_fields", "message": "Provide at least one allowed field."})
     with connection() as conn:
+        if resource == "bookings":
+            conn.execute("BEGIN IMMEDIATE")
         existing = conn.execute(f"SELECT * FROM {table} WHERE id=?", (item_id,)).fetchone()
         if existing is None:
             raise HTTPException(404, detail={"code": "not_found", "message": "Record not found."})
