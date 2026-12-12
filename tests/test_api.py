@@ -70,3 +70,22 @@ def test_local_whisper_requires_preinstalled_model_path(tmp_path, monkeypatch):
         assert "model not found" in str(exc)
     else:
         raise AssertionError("Missing local model should not trigger an implicit download.")
+
+
+def test_local_capability_requires_both_runtime_and_model_path(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from alpha_engine import main
+
+    monkeypatch.setattr(main, "settings", SimpleNamespace(
+        transcription_provider="local",
+        speech_provider="openai",
+        local_whisper_model=str(tmp_path / "missing-model"),
+        piper_model_path="",
+        openai_api_key="",
+        transcription_model="gpt-4o-mini-transcribe",
+        speech_model="gpt-4o-mini-tts",
+    ))
+    response = client.get("/v1/capabilities")
+    assert response.status_code == 200
+    assert response.json()["capabilities"]["audio.transcription"]["available"] is False
+    assert response.json()["capabilities"]["audio.transcription"]["status"] == "not_configured"
