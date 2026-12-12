@@ -86,7 +86,7 @@ async def upload_asset(file: UploadFile = File(...)) -> dict:
             raise HTTPException(400, detail={"code": "empty_asset", "message": "The uploaded file is empty."})
         os.replace(temporary, target)
         created_at = datetime.now(timezone.utc).isoformat()
-        with _connect() as conn:
+        with closing(_connect()) as conn:
             conn.execute(
                 "INSERT INTO media_assets(id, filename, stored_name, content_type, size_bytes, sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (asset_id, filename, stored_name, file.content_type, size, digest.hexdigest(), created_at),
@@ -102,7 +102,7 @@ async def upload_asset(file: UploadFile = File(...)) -> dict:
 
 @router.get("/{asset_id}/download")
 def download_asset(asset_id: str):
-    with _connect() as conn:
+    with closing(_connect()) as conn:
         row = conn.execute("SELECT filename, stored_name, content_type FROM media_assets WHERE id=?", (asset_id,)).fetchone()
     if row is None:
         raise HTTPException(404, detail={"code": "asset_not_found", "message": "Asset not found."})
@@ -115,7 +115,7 @@ def download_asset(asset_id: str):
 
 @router.delete("/{asset_id}")
 def delete_asset(asset_id: str) -> dict:
-    with _connect() as conn:
+    with closing(_connect()) as conn:
         row = conn.execute("SELECT stored_name FROM media_assets WHERE id=?", (asset_id,)).fetchone()
         if row is None:
             raise HTTPException(404, detail={"code": "asset_not_found", "message": "Asset not found."})
