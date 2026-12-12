@@ -82,7 +82,7 @@ npm run build
 
 ## Research
 
-See the 30-repository research map and next-level blueprint in the docs folder.
+See the 30-repository research map, next-level blueprint, and verified Hebrew local voice models in the docs folder (`docs/HEBREW_VOICE_MODELS.md`).
 
 
 ### Operations management API
