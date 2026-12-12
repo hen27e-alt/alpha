@@ -90,7 +90,7 @@ See the 30-repository research map, next-level blueprint, and verified Hebrew lo
 ### Operations management API
 
 The local-first operations registry is available under `/v1/operations`:
-- `/departments`, `/staff`, `/studios`, `/equipment`, and `/bookings` support list, create, update (PATCH), and delete.
+- `/departments`, `/staff`, `/studios`, `/equipment`, `/bookings`, `/projects`, and `/tasks` support list, create, update (PATCH), and delete.
 - Booking timestamps must be ISO 8601 values with an explicit timezone; values are normalized to UTC.
 - A studio cannot receive overlapping non-cancelled bookings. Adjacent sessions are allowed.
 - Set `ALPHA_DATABASE_PATH` to choose the SQLite database file (default: `data/alpha.db`).
