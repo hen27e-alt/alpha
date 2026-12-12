@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  Activity, AudioLines, AudioWaveform, BookOpen, Boxes, Broadcast,
+  Activity, AudioLines, AudioWaveform, BookOpen, Boxes,
   CalendarDays, Check, ChevronLeft, CircleHelp, Clock3, Command,
   FileAudio, FolderKanban, Headphones, LayoutDashboard, Mic2,
   Music2, RadioTower, Settings2, ShieldCheck, Sparkles, Users2,
@@ -107,7 +107,7 @@ export default function App() {
           {active === "overview" ? <>
             <section className="hero">
               <div className="hero-copy"><div className="eyebrow"><Sparkles size={14}/> THE CREATIVE AUDIO PLATFORM</div><h1>כל עולם הסאונד.<br/><span>במקום אחד.</span></h1><p>סביבת הפקה חכמה שמחברת קריינות, דיבוב, הקלטות, עיבוד אודיו, מוזיקה, רדיו וניהול אולפנים.</p><div className="hero-meta"><span><ShieldCheck size={14}/> Local-first architecture</span><span><Workflow size={14}/> Modular AI engines</span><span><Command size={14}/> NEXUS-ready API</span></div></div>
-              <div className="hero-art"><div className="orb orb-one"/><div className="orb orb-two"/><div className="wave-ring ring-one"/><div className="wave-ring ring-two"/><div className="hero-core"><AudioWaveform size={54} strokeWidth={1.1}/><span>ALPHA</span></div><div className="floating-chip chip-a"><Mic2 size={15}/> VOICE</div><div className="floating-chip chip-b"><Waves size={15}/> AUDIO</div><div className="floating-chip chip-c"><Broadcast size={15}/> LIVE</div></div>
+              <div className="hero-art"><div className="orb orb-one"/><div className="orb orb-two"/><div className="wave-ring ring-one"/><div className="wave-ring ring-two"/><div className="hero-core"><AudioWaveform size={54} strokeWidth={1.1}/><span>ALPHA</span></div><div className="floating-chip chip-a"><Mic2 size={15}/> VOICE</div><div className="floating-chip chip-b"><Waves size={15}/> AUDIO</div><div className="floating-chip chip-c"><RadioTower size={15}/> LIVE</div></div>
             </section>
 
             <div className="section-heading"><div><div className="section-kicker">SYSTEM OVERVIEW</div><h2>מצב המערכת</h2></div><div className="updated-label"><Clock3 size={14}/> נתונים חיים מהשרת</div></div>
