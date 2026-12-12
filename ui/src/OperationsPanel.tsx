@@ -181,7 +181,7 @@ export default function OperationsPanel({ workspace }: { workspace: string }) {
 
   return <div className="ops-panel" dir="rtl">
     <div className="ops-toolbar">
-      <div className="ops-tabs">{resources.map(resource => <button key={resource} className={selected === resource ? "ops-tab active" : "ops-tab"} onClick={() => { setSelected(resource); setFormOpen(false); }}>{labels[resource]}</button>)}</div>
+      <div className="ops-tabs">{resources.map(resource => <button key={resource} className={selected === resource ? "ops-tab active" : "ops-tab"} onClick={() => { setSelected(resource); setFormOpen(false); setFilter(""); setStatusFilter("all"); }}>{labels[resource]}</button>)}</div>
       <div className="ops-actions"><button className="ops-secondary" onClick={() => void load()} disabled={busy}><RefreshCw size={15}/> רענון</button><button className="ops-primary" onClick={openCreate}><Plus size={15}/> הוספה</button></div>
     </div>
     {error && <div className="ops-alert error" role="alert">{error}</div>}
