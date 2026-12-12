@@ -117,3 +117,24 @@ def test_partial_booking_patch_does_not_change_end_time(tmp_path, monkeypatch):
     assert response.status_code == 200
     assert response.json()["title"] == "Renamed"
     assert response.json()["ends_at"] == booking.json()["ends_at"]
+
+
+def test_projects_and_tasks_crud_with_cascade(tmp_path, monkeypatch):
+    monkeypatch.setenv("ALPHA_DATABASE_PATH", str(tmp_path / "projects.db"))
+    staff = client.post("/v1/operations/staff", json={"full_name": "Maya", "role": "Producer"})
+    project = client.post("/v1/operations/projects", json={"name": "Hebrew Audio Series", "client": "Studio"})
+    assert project.status_code == 201
+    task = client.post("/v1/operations/tasks", json={
+        "project_id": project.json()["id"], "title": "Record episode 1",
+        "assignee_id": staff.json()["id"], "priority": "high"
+    })
+    assert task.status_code == 201
+    assert task.json()["assignee_id"] == staff.json()["id"]
+
+    updated = client.patch(f"/v1/operations/tasks/{task.json()['id']}", json={"values": {"status": "done"}})
+    assert updated.status_code == 200
+    assert updated.json()["status"] == "done"
+
+    deleted = client.delete(f"/v1/operations/projects/{project.json()['id']}")
+    assert deleted.status_code == 200
+    assert client.get("/v1/operations/tasks").json() == []
