@@ -36,7 +36,7 @@ class PatchBody(BaseModel):
 
 def _init(conn: sqlite3.Connection) -> None:
     conn.executescript("""
-    CREATE TABLE IF NOT EXISTS recording_sessions (
+    CREATE TABLE IF NOT EXISTS media_assets (\n      id TEXT PRIMARY KEY, filename TEXT NOT NULL, stored_name TEXT NOT NULL UNIQUE,\n      content_type TEXT, size_bytes INTEGER NOT NULL, sha256 TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    );\n    CREATE TABLE IF NOT EXISTS recording_sessions (
       id INTEGER PRIMARY KEY,
       title TEXT NOT NULL,
       project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
