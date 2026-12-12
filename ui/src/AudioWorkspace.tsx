@@ -21,6 +21,40 @@ export default function AudioWorkspace({ workspace }: Props) {
   const [assetBusy, setAssetBusy] = useState(false);
 
   const isVoice = workspace === "voice";
+
+  const loadAssets = async () => {
+    try {
+      const response = await fetch("/api/v1/assets");
+      if (response.ok) setAssets(await response.json());
+    } catch { /* API errors are shown when the user attempts an operation. */ }
+  };
+
+  useEffect(() => { void loadAssets(); }, []);
+
+  const saveAsset = async () => {
+    if (!file) return;
+    setAssetBusy(true); setError(""); setNotice("");
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch("/api/v1/assets", { method: "POST", body: form });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload?.detail?.message ?? "שמירת הקובץ נכשלה");
+      setNotice("הקובץ נשמר בספריית המדיה");
+      await loadAssets();
+    } catch (e) { setError(e instanceof Error ? e.message : "שגיאה בשמירת הקובץ"); }
+    finally { setAssetBusy(false); }
+  };
+
+  const removeAsset = async (id: string) => {
+    setAssetBusy(true); setError("");
+    try {
+      const response = await fetch(`/api/v1/assets/${id}`, { method: "DELETE" });
+      if (!response.ok) throw new Error("מחיקת הקובץ נכשלה");
+      await loadAssets(); setNotice("הקובץ הוסר מספריית המדיה");
+    } catch (e) { setError(e instanceof Error ? e.message : "שגיאה במחיקה"); }
+    finally { setAssetBusy(false); }
+  };
   useEffect(() => {
     let alive = true;
     fetch("/api/v1/capabilities")
