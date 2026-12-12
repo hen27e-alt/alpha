@@ -3,7 +3,6 @@
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from importlib.util import find_spec
 from pathlib import Path
-import shutil
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
@@ -40,7 +39,7 @@ def capabilities() -> dict:
     transcription_provider = settings.transcription_provider
     speech_provider = settings.speech_provider
     whisper_installed = find_spec("faster_whisper") is not None
-    piper_installed = bool(shutil.which(settings.piper_executable))
+    piper_installed = find_spec("piper") is not None
     piper_model_ready = bool(settings.piper_model_path and Path(settings.piper_model_path).expanduser().is_file())
     transcription_available = (
         whisper_installed if transcription_provider == "local" else bool(settings.openai_api_key)
