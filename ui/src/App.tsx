@@ -1,0 +1,137 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  Activity, AudioLines, AudioWaveform, BookOpen, Boxes, Broadcast,
+  CalendarDays, Check, ChevronLeft, CircleHelp, Clock3, Command,
+  FileAudio, FolderKanban, Headphones, LayoutDashboard, Mic2,
+  Music2, RadioTower, Settings2, ShieldCheck, Sparkles, Users2,
+  Volume2, WandSparkles, Waves, Workflow
+} from "lucide-react";
+
+type Health = { status: string; service: string; version: string };
+type Capability = { available: boolean; provider?: string; status?: string };
+type Capabilities = Record<string, Capability>;
+
+const nav = [
+  { id: "overview", label: "מרכז שליטה", icon: LayoutDashboard, group: "ראשי" },
+  { id: "voice", label: "אולפן קריינות ודיבוב", icon: Mic2, group: "יצירה" },
+  { id: "audio", label: "מעבדת סאונד", icon: AudioWaveform, group: "יצירה" },
+  { id: "transcription", label: "תמלול וכתוביות", icon: FileAudio, group: "יצירה" },
+  { id: "music", label: "מוזיקה וסאונד", icon: Music2, group: "יצירה" },
+  { id: "radio", label: "רדיו ושידורים", icon: RadioTower, group: "הפקה" },
+  { id: "podcast", label: "פודקאסטים", icon: Headphones, group: "הפקה" },
+  { id: "projects", label: "פרויקטים והפקות", icon: FolderKanban, group: "ניהול" },
+  { id: "departments", label: "מחלקות וצוותים", icon: Users2, group: "ניהול" },
+  { id: "studios", label: "אולפנים וציוד", icon: Boxes, group: "ניהול" },
+  { id: "schedule", label: "יומן והזמנות", icon: CalendarDays, group: "ניהול" },
+  { id: "settings", label: "הגדרות מערכת", icon: Settings2, group: "מערכת" }
+];
+
+const moduleCopy: Record<string, { title: string; subtitle: string; icon: typeof Mic2; items: string[] }> = {
+  voice: { title: "אולפן קריינות ודיבוב", subtitle: "סביבת עבודה לקולות, טקסטים, דמויות, הקלטות וגרסאות.", icon: Mic2, items: ["יצירת קריינות מטקסט", "ניהול קולות מורשים ופרופילי דיבור", "בימוי קולי: קצב, רגש והגייה", "דיבוב וסנכרון מול תזמון מקור"] },
+  audio: { title: "מעבדת סאונד", subtitle: "כלי עיבוד מקצועיים למסלולי אודיו ולחומרי גלם.", icon: Waves, items: ["ניקוי רעשים והדהוד", "הפרדת ערוצים ומקורות", "מיקס, EQ ומאסטרינג", "ניתוח עוצמה, שקטים וקטעים"] },
+  transcription: { title: "תמלול וכתוביות", subtitle: "מתמלול ראשוני ועד כתוביות מתוזמנות ומוכנות למסירה.", icon: FileAudio, items: ["תמלול עברית ואנגלית", "זיהוי דוברים ותיקון ידני", "יישור מילים לזמן", "ייצוא SRT, VTT וכתוביות לפרויקטים"] },
+  music: { title: "מוזיקה וסאונד", subtitle: "ניהול נכסי מוזיקה, יצירה, ספריות ואפקטים קוליים.", icon: Music2, items: ["ספריית מוזיקה ואפקטים", "ניתוח קצב, BPM ומאפייני אודיו", "יצירת סאונד באמצעות מודלים", "רישוי, מקור וזכויות שימוש"] },
+  radio: { title: "רדיו ושידורים", subtitle: "תכנון תחנות, לוחות שידור, פלייליסטים ואוטומציה.", icon: RadioTower, items: ["ניהול תחנות וערוצים", "לוחות שידור ופלייליסטים", "רצף שידור וגיבוי אוטומטי", "ניטור זרם ושידור חי"] },
+  podcast: { title: "פודקאסטים", subtitle: "הפקה, עריכה, אישורים, פרסום והפצה.", icon: Headphones, items: ["ניהול סדרות ופרקים", "תכנון הקלטות ומשתתפים", "עריכה, תמלול ופתיחים", "הפצה ונתוני האזנה"] },
+  projects: { title: "פרויקטים והפקות", subtitle: "ניהול כל תהליך ההפקה מהבריף ועד למסירה.", icon: FolderKanban, items: ["בריפים ותסריטים", "משימות, אחריות ולוחות זמנים", "גרסאות, הערות ואישורים", "תקציב, זכויות ותוצרים"] },
+  departments: { title: "מחלקות וצוותים", subtitle: "מבנה ארגוני, תפקידים, עומסים ואחריות מקצועית.", icon: Users2, items: ["הנהלה ותפעול", "קריינות, דיבוב ומשחק קולי", "הקלטה, עריכה ועיצוב סאונד", "מוזיקה, רדיו, פודקאסט והפצה"] },
+  studios: { title: "אולפנים וציוד", subtitle: "ניהול חדרים, ציוד, זמינות ותחזוקה.", icon: Boxes, items: ["חדרי הקלטה וחדרי בקרה", "מיקרופונים, מיקסרים וממשקי קול", "השאלת ציוד והחזרתו", "תחזוקה, תקלות וכיול"] },
+  schedule: { title: "יומן והזמנות", subtitle: "תיאום חדרים, צוותים, קריינים וסשנים.", icon: CalendarDays, items: ["יומן אולפנים", "הזמנת סשנים", "זמינות צוות וכישרונות", "התראות, אישורים ושינויים"] },
+  settings: { title: "הגדרות מערכת", subtitle: "חיבור מנועים, אבטחה, אחסון ותשתיות.", icon: Settings2, items: ["ספקי AI ומנועים מקומיים", "אחסון, תורים ומשימות", "הרשאות, מפתחות וגיבויים", "חיבור NEXUS דרך API מאובטח"] }
+};
+
+export default function App() {
+  const [active, setActive] = useState("overview");
+  const [health, setHealth] = useState<Health | null>(null);
+  const [capabilities, setCapabilities] = useState<Capabilities>({});
+  const [apiState, setApiState] = useState<"loading" | "online" | "offline">("loading");
+
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      try {
+        const [h, c] = await Promise.all([
+          fetch("/api/health").then(r => { if (!r.ok) throw new Error("health"); return r.json(); }),
+          fetch("/api/v1/capabilities").then(r => { if (!r.ok) throw new Error("capabilities"); return r.json(); })
+        ]);
+        if (!alive) return;
+        setHealth(h);
+        setCapabilities(c.capabilities ?? {});
+        setApiState("online");
+      } catch {
+        if (alive) setApiState("offline");
+      }
+    };
+    void load();
+    return () => { alive = false; };
+  }, []);
+
+  const groups = useMemo(() => [...new Set(nav.map(n => n.group))], []);
+  const transcription = capabilities["audio.transcription"];
+  const speech = capabilities["audio.speech"];
+  const activeModule = moduleCopy[active];
+  const ActiveIcon = activeModule?.icon;
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-mark"><AudioLines size={25} strokeWidth={1.8} /></div>
+          <div><div className="brand-name">ALPHA<span>®</span></div><div className="brand-caption">AUDIO INTELLIGENCE</div></div>
+        </div>
+        <div className="workspace-switch"><div className="workspace-avatar">A</div><div className="workspace-meta"><strong>Alpha Production</strong><span>סביבת עבודה ראשית</span></div><ChevronLeft size={15}/></div>
+        <nav className="main-nav">
+          {groups.map(group => <div className="nav-group" key={group}>
+            <div className="nav-label">{group}</div>
+            {nav.filter(n => n.group === group).map(item => {
+              const Icon = item.icon;
+              return <button key={item.id} className={`nav-item ${active === item.id ? "active" : ""}`} onClick={() => setActive(item.id)}>
+                <Icon size={17} strokeWidth={1.8}/><span>{item.label}</span>{active === item.id && <span className="active-dot"/>}
+              </button>;
+            })}
+          </div>)}
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="support-link"><CircleHelp size={16}/><span>מרכז עזרה ותיעוד</span></div>
+          <div className="user-card"><div className="user-avatar">H</div><div className="user-meta"><strong>מנהל מערכת</strong><span>בעל הרשאות מלאות</span></div><Settings2 size={16}/></div>
+        </div>
+      </aside>
+
+      <main className="main-area">
+        <header className="topbar">
+          <div className="breadcrumbs"><span>ALPHA</span><span className="crumb-sep">/</span><strong>{active === "overview" ? "מרכז שליטה" : activeModule?.title}</strong></div>
+          <div className="top-actions"><div className={`system-status ${apiState}`}><span className="status-pulse"/>{apiState === "online" ? "השרת מחובר" : apiState === "offline" ? "השרת לא מחובר" : "בודק חיבור"}</div><button className="icon-button" aria-label="פעילות מערכת"><Activity size={17}/></button><button className="icon-button" aria-label="עזרה"><CircleHelp size={17}/></button></div>
+        </header>
+
+        <div className="content">
+          {active === "overview" ? <>
+            <section className="hero">
+              <div className="hero-copy"><div className="eyebrow"><Sparkles size={14}/> THE CREATIVE AUDIO PLATFORM</div><h1>כל עולם הסאונד.<br/><span>במקום אחד.</span></h1><p>סביבת הפקה חכמה שמחברת קריינות, דיבוב, הקלטות, עיבוד אודיו, מוזיקה, רדיו וניהול אולפנים.</p><div className="hero-meta"><span><ShieldCheck size={14}/> Local-first architecture</span><span><Workflow size={14}/> Modular AI engines</span><span><Command size={14}/> NEXUS-ready API</span></div></div>
+              <div className="hero-art"><div className="orb orb-one"/><div className="orb orb-two"/><div className="wave-ring ring-one"/><div className="wave-ring ring-two"/><div className="hero-core"><AudioWaveform size={54} strokeWidth={1.1}/><span>ALPHA</span></div><div className="floating-chip chip-a"><Mic2 size={15}/> VOICE</div><div className="floating-chip chip-b"><Waves size={15}/> AUDIO</div><div className="floating-chip chip-c"><Broadcast size={15}/> LIVE</div></div>
+            </section>
+
+            <div className="section-heading"><div><div className="section-kicker">SYSTEM OVERVIEW</div><h2>מצב המערכת</h2></div><div className="updated-label"><Clock3 size={14}/> נתונים חיים מהשרת</div></div>
+            <section className="status-grid">
+              <div className="status-card"><div className="card-top"><span>שירות ALPHA</span><Activity size={17}/></div><div className="status-value">{apiState === "online" ? "פעיל" : apiState === "offline" ? "לא זמין" : "בודק..."}</div><div className="status-foot">{health ? `גרסה ${health.version}` : "ממתין לתשובת השרת"}</div></div>
+              <div className="status-card"><div className="card-top"><span>תמלול דיבור</span><FileAudio size={17}/></div><div className="status-value">{transcription?.available ? "מוגדר" : "לא מוגדר"}</div><div className="status-foot">{transcription?.provider ?? "מנוע תמלול טרם חובר"}</div></div>
+              <div className="status-card"><div className="card-top"><span>יצירת דיבור</span><Volume2 size={17}/></div><div className="status-value">{speech?.available ? "מוגדר" : "לא מוגדר"}</div><div className="status-foot">{speech?.provider ?? "מנוע קריינות טרם חובר"}</div></div>
+              <div className="status-card"><div className="card-top"><span>ממשק שפה</span><BookOpen size={17}/></div><div className="status-value">עברית · RTL</div><div className="status-foot">ממשק ראשי בעברית</div></div>
+            </section>
+
+            <div className="section-heading modules-heading"><div><div className="section-kicker">PRODUCTION WORKSPACES</div><h2>סביבות העבודה</h2></div><span className="muted-count">12 מודולים במפת המוצר</span></div>
+            <section className="module-grid">
+              {nav.filter(n => n.id !== "overview").map((item, i) => {const Icon = item.icon; return <button className="module-card" key={item.id} onClick={() => setActive(item.id)}><div className="module-icon"><Icon size={19}/></div><div className="module-info"><strong>{item.label}</strong><span>{i < 3 ? "תשתית ראשונית קיימת / בפיתוח" : "במפת הפיתוח"}</span></div><ChevronLeft size={16} className="module-arrow"/></button>;})}
+            </section>
+            <footer className="footer-note"><span className="footer-mark"><AudioLines size={15}/></span><span>ALPHA is an independent production system. NEXUS connects through a versioned API.</span><span className="build-label">FOUNDATION BUILD</span></footer>
+          </> : <section className="module-view">
+            <div className="module-view-head"><div className="module-icon large">{ActiveIcon && <ActiveIcon size={24}/>}</div><div><div className="section-kicker">ALPHA WORKSPACE</div><h1>{activeModule?.title}</h1><p>{activeModule?.subtitle}</p></div></div>
+            <div className="workspace-banner"><div className="banner-icon"><WandSparkles size={22}/></div><div><strong>סביבת העבודה הוגדרה במפת המוצר</strong><span>השלב הבא הוא לחבר את המנועים והפעולות האמיתיות — בלי כפתורי דמה ובלי נתונים מומצאים.</span></div><span className="planned-tag">בתהליך בנייה</span></div>
+            <div className="section-heading"><div><div className="section-kicker">WORKSPACE COMPONENTS</div><h2>רכיבי הסביבה</h2></div></div>
+            <div className="feature-list">{activeModule?.items.map((item, i) => <div className="feature-row" key={item}><div className="feature-number">{String(i + 1).padStart(2, "0")}</div><span>{item}</span><span className="feature-state">מתוכנן</span></div>)}</div>
+            <button className="back-button" onClick={() => setActive("overview")}><ChevronLeft size={16}/> חזרה למרכז השליטה</button>
+          </section>}
+        </div>
+      </main>
+    </div>
+  );
+}
