@@ -70,3 +70,14 @@ npm run build
 ## Research
 
 See the 30-repository research map and next-level blueprint in the docs folder.
+
+
+### Operations management API
+
+The local-first operations registry is available under `/v1/operations`:
+- `/departments`, `/staff`, `/studios`, `/equipment`, and `/bookings` support list, create, update (PATCH), and delete.
+- Booking timestamps must be ISO 8601 values with an explicit timezone; values are normalized to UTC.
+- A studio cannot receive overlapping non-cancelled bookings. Adjacent sessions are allowed.
+- Set `ALPHA_DATABASE_PATH` to choose the SQLite database file (default: `data/alpha.db`).
+
+This registry is a local development foundation. Before exposing ALPHA beyond loopback or connecting remote clients, add authentication, authorization, rate limiting, audit logging, and deployment hardening.
