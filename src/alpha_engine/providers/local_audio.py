@@ -21,6 +21,11 @@ class LocalEngineUnavailable(RuntimeError):
 
 @lru_cache(maxsize=2)
 def _whisper_model(model_name: str, device: str, compute_type: str):
+    model_path = Path(model_name).expanduser()
+    if not model_path.exists():
+        raise LocalEngineUnavailable(
+            f"Local Whisper model not found at {model_path}. Run scripts/install-whisper-model.ps1 first."
+        )
     try:
         from faster_whisper import WhisperModel
     except ImportError as exc:
@@ -28,7 +33,7 @@ def _whisper_model(model_name: str, device: str, compute_type: str):
             'Install local transcription support with: pip install -e ".[local-audio]"'
         ) from exc
     try:
-        return WhisperModel(model_name, device=device, compute_type=compute_type)
+        return WhisperModel(str(model_path), device=device, compute_type=compute_type)
     except Exception as exc:
         raise LocalEngineUnavailable(
             "The configured faster-whisper model could not be loaded. Check the model path, CUDA runtime, and device settings."
@@ -88,6 +93,7 @@ def synthesize_local(text: str) -> bytes:
         result = subprocess.run(
             [sys.executable, "-m", "piper", "-m", str(model_path), "-f", str(output), "--", text],
             text=True,
+            encoding="utf-8",
             capture_output=True,
             timeout=180,
             check=False,
