@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
+from datetime import datetime, timezone
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
@@ -127,6 +128,16 @@ def _serialize(row: sqlite3.Row) -> dict[str, Any]:
     return dict(row)
 
 
+def _normalize_timestamp(value: str) -> str:
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise HTTPException(422, detail={"code": "invalid_timestamp", "message": "Use an ISO 8601 date-time."}) from exc
+    if parsed.tzinfo is None:
+        raise HTTPException(422, detail={"code": "timezone_required", "message": "Booking timestamps must include a timezone."})
+    return parsed.astimezone(timezone.utc).isoformat()
+
+
 def _create(resource: str, payload: BaseModel) -> dict[str, Any]:
     table, allowed = TABLES[resource]
     values = payload.model_dump()
@@ -136,6 +147,8 @@ def _create(resource: str, payload: BaseModel) -> dict[str, Any]:
     with connection() as conn:
         try:
             if resource == "bookings":
+                values["starts_at"] = _normalize_timestamp(values["starts_at"])
+                values["ends_at"] = _normalize_timestamp(values["ends_at"])
                 if values["ends_at"] <= values["starts_at"]:
                     raise HTTPException(422, detail={"code": "invalid_booking_range", "message": "End time must be later than start time."})
                 conflict = conn.execute(
@@ -171,6 +184,10 @@ def _patch(resource: str, item_id: int, body: PatchBody) -> dict[str, Any]:
         merged = dict(existing)
         merged.update(values)
         if resource == "bookings":
+            merged["starts_at"] = _normalize_timestamp(merged["starts_at"])
+            merged["ends_at"] = _normalize_timestamp(merged["ends_at"])
+            values["starts_at"] = merged["starts_at"]
+            values["ends_at"] = merged["ends_at"]
             if merged["ends_at"] <= merged["starts_at"]:
                 raise HTTPException(422, detail={"code": "invalid_booking_range", "message": "End time must be later than start time."})
             conflict = conn.execute(
