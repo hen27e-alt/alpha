@@ -17,6 +17,13 @@ class Settings:
     transcription_model: str = os.getenv("ALPHA_TRANSCRIPTION_MODEL", "gpt-4o-mini-transcribe")
     speech_model: str = os.getenv("ALPHA_SPEECH_MODEL", "gpt-4o-mini-tts")
     speech_voice: str = os.getenv("ALPHA_SPEECH_VOICE", "alloy")
+    transcription_provider: str = os.getenv("ALPHA_TRANSCRIPTION_PROVIDER", "openai").lower()
+    speech_provider: str = os.getenv("ALPHA_SPEECH_PROVIDER", "openai").lower()
+    local_whisper_model: str = os.getenv("ALPHA_LOCAL_WHISPER_MODEL", "large-v3")
+    local_whisper_device: str = os.getenv("ALPHA_LOCAL_WHISPER_DEVICE", "cuda")
+    local_whisper_compute_type: str = os.getenv("ALPHA_LOCAL_WHISPER_COMPUTE_TYPE", "float16")
+    piper_model_path: str = os.getenv("ALPHA_PIPER_MODEL", "")
+    piper_executable: str = os.getenv("ALPHA_PIPER_EXECUTABLE", "piper")
 
 
 settings = Settings()
