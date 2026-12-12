@@ -76,3 +76,31 @@ def test_unknown_resource_record_returns_404(tmp_path, monkeypatch):
     monkeypatch.setenv("ALPHA_DATABASE_PATH", str(tmp_path / "missing.db"))
     response = client.patch("/v1/operations/departments/999", json={"values": {"name": "Missing"}})
     assert response.status_code == 404
+
+
+
+def test_booking_compares_timestamps_across_timezones(tmp_path, monkeypatch):
+    monkeypatch.setenv("ALPHA_DATABASE_PATH", str(tmp_path / "timezone.db"))
+    studio = client.post("/v1/operations/studios", json={"name": "Timezone Studio"})
+    studio_id = studio.json()["id"]
+    first = client.post("/v1/operations/bookings", json={
+        "title": "First", "studio_id": studio_id,
+        "starts_at": "2026-12-14T10:00:00+02:00", "ends_at": "2026-12-14T11:00:00+02:00"
+    })
+    assert first.status_code == 201
+    overlap = client.post("/v1/operations/bookings", json={
+        "title": "Overlap", "studio_id": studio_id,
+        "starts_at": "2026-12-14T08:30:00Z", "ends_at": "2026-12-14T09:30:00Z"
+    })
+    assert overlap.status_code == 409
+
+
+def test_booking_requires_timezone(tmp_path, monkeypatch):
+    monkeypatch.setenv("ALPHA_DATABASE_PATH", str(tmp_path / "timezone-required.db"))
+    studio = client.post("/v1/operations/studios", json={"name": "Timezone Required"})
+    response = client.post("/v1/operations/bookings", json={
+        "title": "No timezone", "studio_id": studio.json()["id"],
+        "starts_at": "2026-12-14T10:00:00", "ends_at": "2026-12-14T11:00:00"
+    })
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "timezone_required"
