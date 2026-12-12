@@ -1,9 +1,11 @@
 """ALPHA HTTP API."""
 import secrets
+from uuid import uuid4
 from typing import Literal
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
+from starlette.middleware.base import BaseHTTPMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
@@ -27,6 +29,21 @@ _AUDIO_TYPES = {"application/octet-stream"}
 _MAX_TEXT_LENGTH = 4000
 _FORMATS = {"wav": "audio/wav", "mp3": "audio/mpeg", "opus": "audio/opus", "flac": "audio/flac"}
 
+class RequestSafetyMiddleware(BaseHTTPMiddleware):
+    """Attach a server-generated request ID and baseline security headers."""
+
+    async def dispatch(self, request, call_next):
+        request_id = uuid4().hex
+        request.state.request_id = request_id
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Frame-Options"] = "DENY"
+        return response
+
+
 app = FastAPI(
     title="ALPHA",
     description="Independent local-first audio, speech, and language engine",
@@ -34,6 +51,8 @@ app = FastAPI(
     docs_url="/docs" if settings.environment != "production" else None,
     redoc_url=None,
 )
+
+app.add_middleware(RequestSafetyMiddleware)
 
 
 class SpeechRequest(BaseModel):
