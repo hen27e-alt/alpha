@@ -21,7 +21,7 @@ python -m venv .venv
 pip install -e ".[dev]"
 Copy-Item .env.example .env
 # Add OPENAI_API_KEY to .env only if using the cloud provider.
-# For local Whisper: pip install -e ".[local-audio]" and set ALPHA_TRANSCRIPTION_PROVIDER=local.
+# For local Whisper: run `scripts/install-whisper-model.ps1`, install `pip install -e ".[local-audio]"`, and set ALPHA_TRANSCRIPTION_PROVIDER=local.
 # For local Piper: pip install -e ".[piper]", install/download a voice model,
 # then set ALPHA_SPEECH_PROVIDER=piper and ALPHA_PIPER_MODEL to its .onnx file.
 uvicorn alpha_engine.main:app --reload --host 127.0.0.1 --port 8101
