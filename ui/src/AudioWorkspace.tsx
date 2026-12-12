@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { FileAudio, LoaderCircle, Mic2, Play, Sparkles, Upload, Volume2, Download } from "lucide-react";
 
 type Props = { workspace: "voice" | "transcription" };
@@ -28,7 +29,7 @@ export default function AudioWorkspace({ workspace }: Props) {
 
   useEffect(() => () => { if (audioUrl) URL.revokeObjectURL(audioUrl); }, [audioUrl]);
 
-  const generate = async (event: React.FormEvent) => {
+  const generate = async (event: FormEvent) => {
     event.preventDefault();
     setBusy(true); setError(""); setNotice("");
     try {
@@ -78,7 +79,7 @@ export default function AudioWorkspace({ workspace }: Props) {
       {audioUrl && <div className="audio-result"><div className="audio-result-head"><Play size={16}/><strong>תוצר הקריינות</strong><a href={audioUrl} download={capability?.provider === "piper" ? "alpha-hebrew.wav" : "alpha-voice.mp3"}><Download size={15}/> הורדה</a></div><audio controls src={audioUrl}/></div>}
     </form> : <form className="audio-tool-card" onSubmit={transcribe}>
       <div className="audio-tool-heading"><div className="module-icon"><FileAudio size={19}/></div><div><span className="section-kicker">SPEECH TO TEXT</span><h2>תמלול הקלטה</h2><p>העלה קובץ אודיו וקבל תמלול טקסטואלי.</p></div></div>
-      <label className="upload-zone"><Upload size={23}/><strong>{file ? file.name : "בחר קובץ אודיו מהמחשב"}</strong><span>{file ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` : "MP3, WAV, M4A ועוד · עד 100MB"}</span><input type="file" accept="audio/*,video/mp4,video/webm" onChange={event => setFile(event.target.files?.[0] ?? null)}/></label>
+      <label className="upload-zone"><Upload size={23}/><strong>{file ? file.name : "בחר קובץ אודיו מהמחשב"}</strong><span>{file ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` : "MP3, WAV, M4A ועוד · עד 100MB"}</span><input type="file" accept="audio/*" onChange={event => setFile(event.target.files?.[0] ?? null)}/></label>
       <div className="audio-form-footer"><label className="audio-label voice-label">שפת התמלול<select value={language} onChange={event => setLanguage(event.target.value)}><option value="he">עברית</option><option value="en">אנגלית</option><option value="auto">זיהוי אוטומטי</option></select></label><button className="ops-primary" type="submit" disabled={busy || !file || !capability?.available}>{busy ? <LoaderCircle className="spin" size={16}/> : <Sparkles size={16}/>} התחל תמלול</button></div>
       {transcript && <div className="transcript-result"><div className="audio-result-head"><strong>תמלול שהתקבל</strong><button type="button" onClick={() => void navigator.clipboard.writeText(transcript)}>העתקת טקסט</button></div><textarea readOnly value={transcript}/></div>}
     </form>}
