@@ -28,11 +28,10 @@ Then set these values in `.env` using the path printed by the installer:
 
 ```dotenv
 ALPHA_SPEECH_PROVIDER=piper
-ALPHA_PIPER_EXECUTABLE=piper
 ALPHA_PIPER_MODEL=models/voices/hebrew/he_IL-noa-medium.onnx
 ```
 
-Restart ALPHA and check `GET /v1/capabilities`. A configured Piper model is reported as ready only when both the executable and model file are present.
+Restart ALPHA and check `GET /v1/capabilities`. A configured Piper model is reported as ready only when the `piper` Python module and model file are present. The maintained CLI is invoked as `python -m piper`.
 
 ## Quality and rights
 
