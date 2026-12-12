@@ -1,17 +1,17 @@
-# ALPHA — Audio & Language Engine
+# ALPHA — Audio, Voice & Studio Platform
 
-ALPHA is an independent service for speech, audio, and language capabilities. It is designed to connect to NEXUS through a versioned HTTP API while remaining deployable on its own.
+ALPHA is an independent, Hebrew-first audio production platform for speech, dubbing, recording, audio processing, music workflows, radio, podcasts and studio operations. It connects to NEXUS only through a versioned HTTP API.
 
-## Current implementation
+## Repository status
 
-- FastAPI service with health and capability endpoints.
-- Speech-to-text transcription through the OpenAI Audio API.
-- Text-to-speech generation through the OpenAI Audio API.
-- Explicit configuration through environment variables.
-- No API keys are stored in source code or returned by the API.
-- Clear `503 provider_not_configured` responses when credentials are missing.
+- src/alpha_engine: existing FastAPI service and OpenAI audio adapter.
+- ui/: new React + TypeScript + Vite RTL application shell.
+- docs/REPOSITORY_LANDSCAPE.md: 30-repository research map and adoption guidance.
+- docs/ALPHA_NEXT_LEVEL.md: product vision, architecture and phased delivery plan.
 
-## Run locally
+The new UI is an initial foundation, not a claim that every workspace is already operational. It reads live health and capability data from the local API; modules without implemented engines are clearly marked as in development.
+
+## Run the API (Windows PowerShell)
 
 Requires Python 3.11+.
 
@@ -20,28 +20,28 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
 Copy-Item .env.example .env
-# Add OPENAI_API_KEY to .env
+# Add OPENAI_API_KEY to .env only if using the cloud provider.
 uvicorn alpha_engine.main:app --reload --host 127.0.0.1 --port 8101
 ```
 
-Linux/macOS activation: `source .venv/bin/activate`.
+## Run the UI
+
+Requires Node.js 20+.
+
+```powershell
+cd ui
+npm install
+npm run dev
+```
+
+Open http://127.0.0.1:5173. Vite proxies the dashboard API requests to the local service at 127.0.0.1:8101.
 
 ## API
 
-- `GET /health` — process health.
-- `GET /v1/capabilities` — implemented and configured capabilities.
-- `POST /v1/audio/transcriptions` — multipart audio upload; returns transcript JSON.
-- `POST /v1/audio/speech` — JSON text input; returns generated audio as MP3.
-
-Interactive API docs are available at `/docs` when running locally.
-
-## Configuration
-
-See `.env.example`. Keep real credentials in an untracked local `.env` or a secret manager. Never commit real API keys.
-
-## Architecture
-
-`alpha_engine/main.py` contains the HTTP boundary. `alpha_engine/config.py` reads configuration. `alpha_engine/providers/openai_audio.py` isolates the external provider integration. Provider calls are made only when the relevant endpoint is invoked.
+- GET /health — service health.
+- GET /v1/capabilities — implemented and configured capabilities.
+- POST /v1/audio/transcriptions — multipart audio upload.
+- POST /v1/audio/speech — text-to-speech MP3 response.
 
 ## Tests
 
@@ -50,8 +50,23 @@ pip install -e ".[dev]"
 pytest
 ```
 
-The automated tests cover service health, capability reporting, and the missing-credential behavior. Live transcription and speech generation require a valid provider key and are not simulated by the test suite.
+UI production build:
 
-## NEXUS integration
+```powershell
+cd ui
+npm install
+npm run build
+```
 
-NEXUS should treat ALPHA as an independent service and connect through its versioned API. Do not import ALPHA internals into NEXUS. Future adapters can add local speech models, Gemini, and other audio providers without changing the public API.
+## Architecture boundaries
+
+- ALPHA remains independently deployable and local-first.
+- Provider engines are isolated behind adapters; no UI or API contract should depend on one vendor.
+- NEXUS must call ALPHA through the documented API; do not import ALPHA internals into NEXUS.
+- Voice cloning/conversion requires documented authorization from the voice owner.
+- Review code licenses, model-weight licenses, dataset terms and voice rights separately before adopting any research repository.
+- Long-running audio jobs will move to persistent asynchronous workers with progress, cancellation, retries and audit history.
+
+## Research
+
+See the 30-repository research map and next-level blueprint in the docs folder.
