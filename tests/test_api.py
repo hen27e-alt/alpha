@@ -55,10 +55,15 @@ def test_local_transcription_unavailable_returns_actionable_503(monkeypatch):
 
 
 def test_local_whisper_requires_preinstalled_model_path(tmp_path, monkeypatch):
-    from alpha_engine import config
+    from types import SimpleNamespace
+    from alpha_engine.providers import local_audio
     from alpha_engine.providers.local_audio import LocalEngineUnavailable, transcribe_local
 
-    monkeypatch.setattr(config.settings, "local_whisper_model", str(tmp_path / "missing-model"))
+    monkeypatch.setattr(local_audio, "settings", SimpleNamespace(
+        local_whisper_model=str(tmp_path / "missing-model"),
+        local_whisper_device="cuda",
+        local_whisper_compute_type="float16",
+    ))
     try:
         transcribe_local(b"sample audio bytes")
     except LocalEngineUnavailable as exc:
