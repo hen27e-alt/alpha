@@ -91,6 +91,7 @@ async def upload_asset(file: UploadFile = File(...)) -> dict:
                 "INSERT INTO media_assets(id, filename, stored_name, content_type, size_bytes, sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (asset_id, filename, stored_name, file.content_type, size, digest.hexdigest(), created_at),
             )
+            conn.commit()
         return {"id": asset_id, "filename": filename, "content_type": file.content_type, "size_bytes": size, "sha256": digest.hexdigest(), "created_at": created_at}
     except Exception:
         temporary.unlink(missing_ok=True)
@@ -122,4 +123,5 @@ def delete_asset(asset_id: str) -> dict:
         _, root = _paths()
         (root / row["stored_name"]).unlink(missing_ok=True)
         conn.execute("DELETE FROM media_assets WHERE id=?", (asset_id,))
+        conn.commit()
     return {"deleted": True}
