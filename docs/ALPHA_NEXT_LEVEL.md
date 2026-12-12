@@ -1,5 +1,24 @@
 # ALPHA — Next-Level Product & Engineering Blueprint
 
+## Implementation status — 2026-12-12
+
+Implemented on `feature/alpha-next-level` (not merged to `main`):
+
+- React/TypeScript Hebrew RTL shell with live health and capability data.
+- Working UI flows for speech generation and audio transcription; provider availability controls whether actions are enabled.
+- Provider adapters: hosted OpenAI audio, optional local Faster-Whisper transcription, and optional local Piper TTS. Model weights are installed explicitly; the API does not download them implicitly.
+- Windows PowerShell installers for the Faster-Whisper large-v3 model and Hebrew Piper voices.
+- Initial SQLite operations registry and UI CRUD for departments, staff, studios, equipment, studio bookings, projects and tasks.
+- Booking overlap protection, UTC normalization, serialized booking writes, and project-to-task cascade cleanup.
+- CI covers backend tests and frontend production build.
+
+Not yet implemented: persistent asynchronous job workers, full recording/timeline editor, waveform and media processing pipeline, denoise/dereverb/separation/mastering, diarization/subtitle editor, voice consent/provenance library, auth for remote deployments, backup/restore, and Windows installer. Do not present these as available until implemented and tested.
+
+Local model notes:
+- Official Hebrew Piper voice: `he_IL-saspeech-medium` (male, MIT).
+- Community Hebrew Piper voice: `he_IL-noa-medium` (female Hebrew speaker, CC BY 4.0).
+- See `docs/HEBREW_VOICE_MODELS.md` for model sources and setup.
+
 ## Product direction
 ALPHA is a Hebrew-first, local-first professional AI audio and voice production studio, with an independent versioned API for NEXUS integration. It is not ZULA and does not own AI drama/film production workflows.
 
