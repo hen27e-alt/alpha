@@ -1,4 +1,5 @@
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { Plus, RefreshCw, Trash2, Pencil, X, Save } from "lucide-react";
 
 type Resource = "departments" | "staff" | "studios" | "equipment" | "bookings";
@@ -89,7 +90,7 @@ export default function OperationsPanel({ workspace }: { workspace: string }) {
   const openCreate = () => { setEditing(null); setValues({}); setError(""); setNotice(""); setFormOpen(true); };
   const openEdit = (row: Row) => {
     setEditing(row);
-    setValues(Object.fromEntries(fields[selected].map(field => [field.key, row[field.key] == null ? "" : String(row[field.key])])));
+    setValues(Object.fromEntries(fields[selected].map(field => [field.key, row[field.key] == null ? "" : (field.type === "datetime-local" ? String(row[field.key]).slice(0, 16) : String(row[field.key]))])));
     setError(""); setNotice(""); setFormOpen(true);
   };
 
