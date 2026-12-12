@@ -108,6 +108,20 @@ export default function OperationsPanel({ workspace }: { workspace: string }) {
 
   useEffect(() => { setSelected(resources[0]); void load(); }, [load]);
 
+  const relationOptions = (key: string) => {
+    if (key === "department_id") return (data.departments ?? []).map(row => ({ value: String(row.id), label: String(row.name ?? row.id) }));
+    if (key === "studio_id") return (data.studios ?? []).map(row => ({ value: String(row.id), label: String(row.name ?? row.id) }));
+    if (key === "project_id") return (data.projects ?? []).map(row => ({ value: String(row.id), label: String(row.name ?? row.id) }));
+    if (key === "assignee_id") return (data.staff ?? []).map(row => ({ value: String(row.id), label: String(row.full_name ?? row.id) }));
+    return null;
+  };
+
+  const displayValue = (key: string, value: unknown) => {
+    const options = relationOptions(key);
+    if (options && value != null) return options.find(option => option.value === String(value))?.label ?? "לא משויך";
+    return value === null || value === undefined || value === "" ? "—" : String(value);
+  };
+
   const openCreate = () => { setEditing(null); setValues({}); setError(""); setNotice(""); setFormOpen(true); };
   const openEdit = (row: Row) => {
     setEditing(row);
@@ -165,13 +179,21 @@ export default function OperationsPanel({ workspace }: { workspace: string }) {
     {notice && <div className="ops-alert success" role="status">{notice}</div>}
     {formOpen && <form className="ops-form" onSubmit={save}>
       <div className="ops-form-head"><strong>{editing ? "עריכת רשומה" : `הוספת ${labels[selected]}`}</strong><button type="button" className="ops-icon-btn" onClick={() => setFormOpen(false)} aria-label="סגירה"><X size={17}/></button></div>
-      <div className="ops-fields">{fields[selected].map(field => <label key={field.key}>{field.label}<input required={field.required} type={field.type ?? "text"} value={values[field.key] ?? ""} onChange={event => setValues(current => ({ ...current, [field.key]: event.target.value }))} /></label>)}</div>
+      <div className="ops-fields">{fields[selected].map(field => {
+        const options = relationOptions(field.key);
+        return <label key={field.key}>{field.label}
+          {options ? <select required={field.required} value={values[field.key] ?? ""} onChange={event => setValues(current => ({ ...current, [field.key]: event.target.value }))}>
+            <option value="">— ללא שיוך —</option>
+            {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select> : <input required={field.required} type={field.type ?? "text"} value={values[field.key] ?? ""} onChange={event => setValues(current => ({ ...current, [field.key]: event.target.value }))} />}
+        </label>;
+      })}</div>
       <div className="ops-form-actions"><button className="ops-primary" type="submit" disabled={busy}><Save size={15}/> שמירה</button><button className="ops-secondary" type="button" onClick={() => setFormOpen(false)}>ביטול</button></div>
     </form>}
     <div className="ops-list-head"><div><span className="section-kicker">LIVE DATABASE</span><h2>{labels[selected]}</h2></div><span className="ops-count">{data[selected]?.length ?? 0} רשומות</span></div>
     {busy && !data[selected] ? <div className="ops-empty">טוען נתונים...</div> : (data[selected] ?? []).length === 0 ? <div className="ops-empty">עדיין אין רשומות. אפשר להוסיף את הרשומה הראשונה.</div> :
       <div className="ops-table-wrap"><table className="ops-table"><thead><tr>{displayFields[selected].map(key => <th key={key}>{readable(key, "") .split(":")[0]}</th>)}<th>פעולות</th></tr></thead><tbody>
-        {(data[selected] ?? []).map(row => <tr key={String(row.id)}>{displayFields[selected].map(key => <td key={key}>{readable(key, row[key]).split(": ").slice(1).join(": ")}</td>)}<td><div className="ops-row-actions"><button className="ops-icon-btn" onClick={() => openEdit(row)} aria-label="עריכה"><Pencil size={15}/></button><button className="ops-icon-btn danger" onClick={() => void remove(row)} aria-label="מחיקה"><Trash2 size={15}/></button></div></td></tr>)}
+        {(data[selected] ?? []).map(row => <tr key={String(row.id)}>{displayFields[selected].map(key => <td key={key}>{displayValue(key, row[key])}</td>)}<td><div className="ops-row-actions"><button className="ops-icon-btn" onClick={() => openEdit(row)} aria-label="עריכה"><Pencil size={15}/></button><button className="ops-icon-btn danger" onClick={() => void remove(row)} aria-label="מחיקה"><Trash2 size={15}/></button></div></td></tr>)}
       </tbody></table></div>}
   </div>;
 }
