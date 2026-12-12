@@ -8,11 +8,11 @@ Implemented on `feature/alpha-next-level` (not merged to `main`):
 - Working UI flows for speech generation and audio transcription; provider availability controls whether actions are enabled.
 - Provider adapters: hosted OpenAI audio, optional local Faster-Whisper transcription, and optional local Piper TTS. Model weights are installed explicitly; the API does not download them implicitly.
 - Windows PowerShell installers for the Faster-Whisper large-v3 model and Hebrew Piper voices.
-- Initial SQLite operations registry and UI CRUD for departments, staff, studios, equipment, studio bookings, projects and tasks.
+- Initial SQLite operations registry and UI CRUD for departments, staff, studios, equipment, studio bookings, projects and tasks.\n- Local media asset library API and RTL UI for audio/video upload, metadata, SHA-256 integrity fingerprints, download and deletion; files stored outside SQLite with a 100 MB cap.
 - Booking overlap protection, UTC normalization, serialized booking writes, and project-to-task cascade cleanup.
 - CI covers backend tests and frontend production build.
 
-Not yet implemented: persistent asynchronous job workers, full recording/timeline editor, waveform and media processing pipeline, denoise/dereverb/separation/mastering, diarization/subtitle editor, voice consent/provenance library, auth for remote deployments, backup/restore, and Windows installer. Do not present these as available until implemented and tested.
+Not yet implemented: persistent asynchronous job workers, recording session/take management, full recording/timeline editor, waveform and media processing pipeline, denoise/dereverb/separation/mastering, diarization/subtitle editor, voice consent/provenance library, auth for remote deployments, backup/restore, and Windows installer. Do not present these as available until implemented and tested.
 
 Local model notes:
 - Official Hebrew Piper voice: `he_IL-saspeech-medium` (male, MIT).
