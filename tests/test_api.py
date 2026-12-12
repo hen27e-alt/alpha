@@ -27,3 +27,28 @@ def test_transcription_rejects_empty_upload():
     )
     assert response.status_code == 400
     assert response.json()["detail"]["code"] == "empty_audio"
+
+
+def test_capabilities_report_selected_provider_and_status():
+    data = client.get("/v1/capabilities").json()["capabilities"]
+    assert data["audio.transcription"]["provider"] in {"openai", "faster-whisper"}
+    assert data["audio.speech"]["provider"] in {"openai", "piper"}
+    assert data["audio.transcription"]["status"] in {"ready", "not_configured"}
+    assert data["audio.speech"]["status"] in {"ready", "not_configured"}
+
+
+def test_local_transcription_unavailable_returns_actionable_503(monkeypatch):
+    from types import SimpleNamespace
+    from alpha_engine import main
+
+    def unavailable(*args, **kwargs):
+        raise main.LocalEngineUnavailable("Install local transcription support.")
+
+    monkeypatch.setattr(main, "settings", SimpleNamespace(transcription_provider="local"))
+    monkeypatch.setattr(main, "transcribe_local", unavailable)
+    response = client.post(
+        "/v1/audio/transcriptions",
+        files={"file": ("sample.wav", b"not-empty", "audio/wav")},
+    )
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "local_engine_unavailable"
