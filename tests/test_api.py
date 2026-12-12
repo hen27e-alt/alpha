@@ -147,3 +147,20 @@ def test_voiceover_mastering_rejects_non_audio(monkeypatch):
         files={"file": ("notes.txt", b"text", "text/plain")},
     )
     assert response.status_code == 415
+
+
+def test_responses_include_server_request_id_and_security_headers():
+    response = client.get("/health")
+    request_id = response.headers.get("x-request-id", "")
+    assert len(request_id) == 32
+    assert all(character in "0123456789abcdef" for character in request_id)
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["referrer-policy"] == "no-referrer"
+    assert response.headers["x-frame-options"] == "DENY"
+
+
+def test_request_id_is_server_generated_not_client_controlled():
+    response = client.get("/health", headers={"X-Request-ID": "attacker-controlled"})
+    assert response.headers["x-request-id"] != "attacker-controlled"
+
