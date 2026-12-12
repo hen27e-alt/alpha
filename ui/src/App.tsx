@@ -122,7 +122,7 @@ export default function App() {
 
             <div className="section-heading modules-heading"><div><div className="section-kicker">PRODUCTION WORKSPACES</div><h2>סביבות העבודה</h2></div><span className="muted-count">11 סביבות עבודה</span></div>
             <section className="module-grid">
-              {nav.filter(n => n.id !== "overview").map((item, i) => {const Icon = item.icon; return <button className="module-card" key={item.id} onClick={() => setActive(item.id)}><div className="module-icon"><Icon size={19}/></div><div className="module-info"><strong>{item.label}</strong><span>{["voice", "transcription"].includes(item.id) ? "API בסיסי קיים" : "במפת הפיתוח"}</span></div><ChevronLeft size={16} className="module-arrow"/></button>;})}
+              {nav.filter(n => n.id !== "overview").map((item, i) => {const Icon = item.icon; return <button className="module-card" key={item.id} onClick={() => setActive(item.id)}><div className="module-icon"><Icon size={19}/></div><div className="module-info"><strong>{item.label}</strong><span>{["voice", "transcription", "departments", "studios", "schedule", "projects"].includes(item.id) ? "API פעיל" : "במפת הפיתוח"}</span></div><ChevronLeft size={16} className="module-arrow"/></button>;})}
             </section>
             <footer className="footer-note"><span className="footer-mark"><AudioLines size={15}/></span><span>ALPHA is an independent production system. NEXUS connects through a versioned API.</span><span className="build-label">FOUNDATION BUILD</span></footer>
           </> : <section className="module-view">
