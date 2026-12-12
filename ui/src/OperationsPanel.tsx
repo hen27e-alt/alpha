@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Plus, RefreshCw, Trash2, Pencil, X, Save } from "lucide-react";
 
-type Resource = "departments" | "staff" | "studios" | "equipment" | "bookings";
+type Resource = "departments" | "staff" | "studios" | "equipment" | "bookings" | "projects" | "tasks";
 type Row = Record<string, string | number | null>;
 
 const labels: Record<Resource, string> = {
@@ -29,13 +29,23 @@ const fields: Record<Resource, { key: string; label: string; type?: string; requ
     { key: "title", label: "שם הסשן", required: true }, { key: "studio_id", label: "מזהה אולפן", type: "number", required: true },
     { key: "starts_at", label: "מתחיל", type: "datetime-local", required: true }, { key: "ends_at", label: "מסתיים", type: "datetime-local", required: true },
     { key: "owner", label: "אחראי/ת" }, { key: "notes", label: "הערות" }
+  ],
+  projects: [
+    { key: "name", label: "שם הפרויקט", required: true }, { key: "client", label: "לקוח/ה" },
+    { key: "status", label: "סטטוס" }, { key: "due_at", label: "תאריך יעד", type: "datetime-local" }, { key: "description", label: "תיאור" }
+  ],
+  tasks: [
+    { key: "project_id", label: "מזהה פרויקט", type: "number", required: true }, { key: "title", label: "שם המשימה", required: true },
+    { key: "assignee_id", label: "מזהה אחראי/ת", type: "number" }, { key: "status", label: "סטטוס" },
+    { key: "priority", label: "עדיפות" }, { key: "due_at", label: "תאריך יעד", type: "datetime-local" }, { key: "notes", label: "הערות" }
   ]
 };
 
 const resourceForWorkspace: Record<string, Resource[]> = {
   departments: ["departments", "staff"],
   studios: ["studios", "equipment"],
-  schedule: ["bookings"]
+  schedule: ["bookings"],
+  projects: ["projects", "tasks"]
 };
 
 const displayFields: Record<Resource, string[]> = {
@@ -43,7 +53,9 @@ const displayFields: Record<Resource, string[]> = {
   staff: ["full_name", "role", "email", "status"],
   studios: ["name", "kind", "location", "capacity", "status"],
   equipment: ["name", "category", "asset_tag", "status"],
-  bookings: ["title", "studio_id", "starts_at", "ends_at", "owner", "status"]
+  bookings: ["title", "studio_id", "starts_at", "ends_at", "owner", "status"],
+  projects: ["name", "client", "status", "due_at"],
+  tasks: ["title", "project_id", "assignee_id", "status", "priority", "due_at"]
 };
 
 function toLocalDateTime(value: unknown) {
@@ -59,7 +71,8 @@ function readable(key: string, value: unknown) {
     email: "דוא״ל", kind: "סוג", location: "מיקום", capacity: "קיבולת",
     category: "קטגוריה", asset_tag: "מספר נכס", title: "סשן", studio_id: "אולפן",
     starts_at: "התחלה", ends_at: "סיום", owner: "אחראי/ת", phone: "טלפון",
-    department_id: "מחלקה"
+    department_id: "מחלקה", client: "לקוח/ה", description: "תיאור", due_at: "תאריך יעד",
+    project_id: "פרויקט", assignee_id: "אחראי/ת", priority: "עדיפות"
   } as Record<string, string>)[key] ?? key;
   return value === null || value === undefined || value === "" ? "—" : `${label}: ${String(value)}`;
 }
@@ -110,8 +123,10 @@ export default function OperationsPanel({ workspace }: { workspace: string }) {
         const value = values[field.key]?.trim();
         if (value !== undefined && value !== "") payload[field.key] = field.type === "number" ? Number(value) : value;
       }
-      if (selected === "bookings") {
-        for (const key of ["starts_at", "ends_at"]) if (payload[key]) payload[key] = new Date(String(payload[key])).toISOString();
+      for (const field of fields[selected]) {
+        if (field.type === "datetime-local" && payload[field.key]) {
+          payload[field.key] = new Date(String(payload[field.key])).toISOString();
+        }
       }
       const url = editing ? `/api/v1/operations/${selected}/${editing.id}` : `/api/v1/operations/${selected}`;
       const response = await fetch(url, {
