@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import OperationsPanel from "./OperationsPanel";
 import {
   Activity, AudioLines, AudioWaveform, BookOpen, Boxes,
   CalendarDays, Check, ChevronLeft, CircleHelp, Clock3, Command,
@@ -125,9 +126,11 @@ export default function App() {
             <footer className="footer-note"><span className="footer-mark"><AudioLines size={15}/></span><span>ALPHA is an independent production system. NEXUS connects through a versioned API.</span><span className="build-label">FOUNDATION BUILD</span></footer>
           </> : <section className="module-view">
             <div className="module-view-head"><div className="module-icon large">{ActiveIcon && <ActiveIcon size={24}/>}</div><div><div className="section-kicker">ALPHA WORKSPACE</div><h1>{activeModule?.title}</h1><p>{activeModule?.subtitle}</p></div></div>
-            <div className="workspace-banner"><div className="banner-icon"><WandSparkles size={22}/></div><div><strong>סביבת העבודה הוגדרה במפת המוצר</strong><span>השלב הבא הוא לחבר את המנועים והפעולות האמיתיות — בלי כפתורי דמה ובלי נתונים מומצאים.</span></div><span className="planned-tag">בתהליך בנייה</span></div>
-            <div className="section-heading"><div><div className="section-kicker">WORKSPACE COMPONENTS</div><h2>רכיבי הסביבה</h2></div></div>
-            <div className="feature-list">{activeModule?.items.map((item, i) => <div className="feature-row" key={item}><div className="feature-number">{String(i + 1).padStart(2, "0")}</div><span>{item}</span><span className="feature-state">מתוכנן</span></div>)}</div>
+            {["departments", "studios", "schedule"].includes(active) ? <OperationsPanel workspace={active} /> : <>
+              <div className="workspace-banner"><div className="banner-icon"><WandSparkles size={22}/></div><div><strong>סביבת העבודה בתהליך חיבור למנועים</strong><span>הרכיבים מוצגים כמפת יכולות. פעולות יופעלו רק לאחר חיבור מנוע ובדיקת תקינות.</span></div><span className="planned-tag">בפיתוח</span></div>
+              <div className="section-heading"><div><div className="section-kicker">WORKSPACE COMPONENTS</div><h2>רכיבי הסביבה</h2></div></div>
+              <div className="feature-list">{activeModule?.items.map((item, i) => <div className="feature-row" key={item}><div className="feature-number">{String(i + 1).padStart(2, "0")}</div><span>{item}</span><span className="feature-state">בתכנון</span></div>)}</div>
+            </>}
             <button className="back-button" onClick={() => setActive("overview")}><ChevronLeft size={16}/> חזרה למרכז השליטה</button>
           </section>}
         </div>
