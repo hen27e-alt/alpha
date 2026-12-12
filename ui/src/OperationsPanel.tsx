@@ -6,7 +6,8 @@ type Resource = "departments" | "staff" | "studios" | "equipment" | "bookings" |
 type Row = Record<string, string | number | null>;
 
 const labels: Record<Resource, string> = {
-  departments: "מחלקות", staff: "אנשי צוות", studios: "אולפנים", equipment: "פריטי ציוד", bookings: "הזמנות"
+  departments: "מחלקות", staff: "אנשי צוות", studios: "אולפנים", equipment: "פריטי ציוד",
+  bookings: "הזמנות", projects: "פרויקטים", tasks: "משימות"
 };
 
 const fields: Record<Resource, { key: string; label: string; type?: string; required?: boolean }[]> = {
