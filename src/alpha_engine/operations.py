@@ -176,7 +176,6 @@ def _patch(resource: str, item_id: int, body: PatchBody) -> dict[str, Any]:
     values = body.values
     if not values or any(key not in allowed for key in values):
         raise HTTPException(422, detail={"code": "invalid_fields", "message": "Provide at least one allowed field."})
-    assignments = ", ".join(f"{key}=?" for key in values)
     with connection() as conn:
         existing = conn.execute(f"SELECT * FROM {table} WHERE id=?", (item_id,)).fetchone()
         if existing is None:
@@ -186,8 +185,9 @@ def _patch(resource: str, item_id: int, body: PatchBody) -> dict[str, Any]:
         if resource == "bookings":
             merged["starts_at"] = _normalize_timestamp(merged["starts_at"])
             merged["ends_at"] = _normalize_timestamp(merged["ends_at"])
-            values["starts_at"] = merged["starts_at"]
-            values["ends_at"] = merged["ends_at"]
+            for key in ("starts_at", "ends_at"):
+                if key in values:
+                    values[key] = merged[key]
             if merged["ends_at"] <= merged["starts_at"]:
                 raise HTTPException(422, detail={"code": "invalid_booking_range", "message": "End time must be later than start time."})
             conflict = conn.execute(
@@ -196,6 +196,7 @@ def _patch(resource: str, item_id: int, body: PatchBody) -> dict[str, Any]:
             ).fetchone()
             if conflict:
                 raise HTTPException(409, detail={"code": "studio_conflict", "message": "The studio already has a booking in this time range."})
+        assignments = ", ".join(f"{key}=?" for key in values)
         try:
             conn.execute(f"UPDATE {table} SET {assignments} WHERE id=?", [*values.values(), item_id])
         except sqlite3.IntegrityError as exc:
