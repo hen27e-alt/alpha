@@ -39,10 +39,11 @@ def capabilities() -> dict:
     transcription_provider = settings.transcription_provider
     speech_provider = settings.speech_provider
     whisper_installed = find_spec("faster_whisper") is not None
+    whisper_model_ready = Path(settings.local_whisper_model).expanduser().exists()
     piper_installed = find_spec("piper") is not None
     piper_model_ready = bool(settings.piper_model_path and Path(settings.piper_model_path).expanduser().is_file())
     transcription_available = (
-        whisper_installed if transcription_provider == "local" else bool(settings.openai_api_key)
+        whisper_installed and whisper_model_ready if transcription_provider == "local" else bool(settings.openai_api_key)
     )
     speech_available = (
         piper_installed and piper_model_ready if speech_provider == "piper" else bool(settings.openai_api_key)
