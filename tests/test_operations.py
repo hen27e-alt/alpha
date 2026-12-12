@@ -104,3 +104,16 @@ def test_booking_requires_timezone(tmp_path, monkeypatch):
     })
     assert response.status_code == 422
     assert response.json()["detail"]["code"] == "timezone_required"
+
+
+def test_partial_booking_patch_does_not_change_end_time(tmp_path, monkeypatch):
+    monkeypatch.setenv("ALPHA_DATABASE_PATH", str(tmp_path / "partial-patch.db"))
+    studio = client.post("/v1/operations/studios", json={"name": "Patch Studio"})
+    booking = client.post("/v1/operations/bookings", json={
+        "title": "Original", "studio_id": studio.json()["id"],
+        "starts_at": "2026-12-14T10:00:00Z", "ends_at": "2026-12-14T11:00:00Z"
+    })
+    response = client.patch(f"/v1/operations/bookings/{booking.json()['id']}", json={"values": {"title": "Renamed"}})
+    assert response.status_code == 200
+    assert response.json()["title"] == "Renamed"
+    assert response.json()["ends_at"] == booking.json()["ends_at"]
