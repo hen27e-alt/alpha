@@ -21,6 +21,9 @@ python -m venv .venv
 pip install -e ".[dev]"
 Copy-Item .env.example .env
 # Add OPENAI_API_KEY to .env only if using the cloud provider.
+# For local Whisper: pip install -e ".[local-audio]" and set ALPHA_TRANSCRIPTION_PROVIDER=local.
+# For local Piper: pip install -e ".[piper]", install/download a voice model,
+# then set ALPHA_SPEECH_PROVIDER=piper and ALPHA_PIPER_MODEL to its .onnx file.
 uvicorn alpha_engine.main:app --reload --host 127.0.0.1 --port 8101
 ```
 
@@ -41,7 +44,17 @@ Open http://127.0.0.1:5173. Vite proxies the dashboard API requests to the local
 - GET /health — service health.
 - GET /v1/capabilities — implemented and configured capabilities.
 - POST /v1/audio/transcriptions — multipart audio upload.
-- POST /v1/audio/speech — text-to-speech MP3 response.
+- POST /v1/audio/speech — text-to-speech MP3 (OpenAI) or WAV (Piper) response.
+- /v1/operations — CRUD for departments, staff, studios, equipment and bookings.
+
+## Local speech engines
+
+ALPHA supports optional local adapters. They do not download model weights automatically:
+
+- Faster-Whisper: install `pip install -e ".[local-audio]"`, set `ALPHA_TRANSCRIPTION_PROVIDER=local`, then configure model, device and compute type in `.env`. For a compatible NVIDIA CUDA setup, `large-v3` with `cuda` and `float16` is a quality-oriented starting point; reduce model size or use CPU if memory/runtime constraints require it.
+- Piper: install `pip install -e ".[piper]"`, install the Piper CLI, download a legally usable `.onnx` voice model and its matching `.onnx.json`, then set `ALPHA_SPEECH_PROVIDER=piper` and `ALPHA_PIPER_MODEL`.
+- Voice language and quality depend on the specific downloaded model. Verify Hebrew support before selecting a voice; ALPHA does not claim that every Piper voice supports Hebrew.
+- To return to cloud mode, set the relevant provider variable to `openai` and configure `OPENAI_API_KEY`.
 
 ## Tests
 
