@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { Plus, RefreshCw, Check, Trash2, Mic2 } from "lucide-react";
 
 type Session = { id: number; title: string; project_id: number | null; studio_id: number | null; engineer_id: number | null; status: string; started_at: string | null; ended_at: string | null; notes: string | null; take_count: number };
@@ -48,7 +49,7 @@ export default function RecordingPanel() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const createSession = async (event: React.FormEvent) => {
+  const createSession = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError(""); setNotice("");
     try {
       const response = await fetch("/api/v1/recording-sessions", {
