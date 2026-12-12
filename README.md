@@ -50,12 +50,13 @@ Open http://127.0.0.1:5173. Vite proxies the dashboard API requests to the local
 
 ## Local speech engines
 
-ALPHA supports optional local adapters. They do not download model weights automatically:
+ALPHA never downloads model weights during an API request. Use the installer scripts when you explicitly want local models:
 
-- Faster-Whisper: install `pip install -e ".[local-audio]"`, set `ALPHA_TRANSCRIPTION_PROVIDER=local`, then configure model, device and compute type in `.env`. For a compatible NVIDIA CUDA setup, `large-v3` with `cuda` and `float16` is a quality-oriented starting point; reduce model size or use CPU if memory/runtime constraints require it.
-- Piper: install `pip install -e ".[piper]"`, install the Piper CLI, download a legally usable `.onnx` voice model and its matching `.onnx.json`, then set `ALPHA_SPEECH_PROVIDER=piper` and `ALPHA_PIPER_MODEL`.
-- Voice language and quality depend on the specific downloaded model. Verify Hebrew support before selecting a voice; ALPHA does not claim that every Piper voice supports Hebrew.
-- To return to cloud mode, set the relevant provider variable to `openai` and configure `OPENAI_API_KEY`.
+- **Hebrew transcription:** run `.\\scripts\\install-whisper-model.ps1` from PowerShell. It installs the optional Faster-Whisper dependency and downloads `Systran/faster-whisper-large-v3` into `models/whisper-large-v3`. Then set `ALPHA_TRANSCRIPTION_PROVIDER=local`, `ALPHA_LOCAL_WHISPER_MODEL=models/whisper-large-v3`, `ALPHA_LOCAL_WHISPER_DEVICE=cuda`, and `ALPHA_LOCAL_WHISPER_COMPUTE_TYPE=float16` in `.env`.
+- **Hebrew speech:** run `.\\scripts\\install-hebrew-piper.ps1 -Voice noa` for the community female voice, or `.\\scripts\\install-hebrew-piper.ps1 -Voice saspeech` for the official male voice. Then run `pip install -e ".[piper]"` and set `ALPHA_SPEECH_PROVIDER=piper` and `ALPHA_PIPER_MODEL` to the downloaded ONNX path.
+- The Hebrew Piper models are medium quality. The official Saspeech model is MIT licensed; the Noa community model is CC BY 4.0. Keep the model license and attribution with any redistribution. See `docs/HEBREW_VOICE_MODELS.md`.
+- For a compatible NVIDIA CUDA setup, Faster-Whisper `large-v3` with `cuda` and `float16` is a quality-oriented starting point. If CUDA libraries are missing or memory is constrained, configure the runtime or use a smaller model/device.
+- The API reports a local engine as ready only when its Python package and model path are present. To return to cloud mode, set the relevant provider variable to `openai` and configure `OPENAI_API_KEY`.
 
 ## Tests
 
