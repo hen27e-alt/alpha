@@ -19,6 +19,8 @@ TABLES = {
     "studios": ("studios", ("name", "kind", "location", "capacity", "status")),
     "equipment": ("equipment", ("name", "category", "studio_id", "asset_tag", "status", "notes")),
     "bookings": ("bookings", ("title", "studio_id", "starts_at", "ends_at", "owner", "status", "notes")),
+    "projects": ("projects", ("name", "client", "description", "status", "due_at")),
+    "tasks": ("tasks", ("project_id", "title", "assignee_id", "status", "priority", "due_at", "notes")),
 }
 
 
@@ -62,6 +64,24 @@ class BookingIn(BaseModel):
     ends_at: str = Field(min_length=10, max_length=40)
     owner: str | None = Field(default=None, max_length=160)
     status: str = Field(default="confirmed", max_length=30)
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+class ProjectIn(BaseModel):
+    name: str = Field(min_length=1, max_length=160)
+    client: str | None = Field(default=None, max_length=160)
+    description: str | None = Field(default=None, max_length=2000)
+    status: str = Field(default="planning", max_length=30)
+    due_at: str | None = Field(default=None, max_length=40)
+
+
+class TaskIn(BaseModel):
+    project_id: int = Field(ge=1)
+    title: str = Field(min_length=1, max_length=200)
+    assignee_id: int | None = Field(default=None, ge=1)
+    status: str = Field(default="todo", max_length=30)
+    priority: str = Field(default="normal", max_length=20)
+    due_at: str | None = Field(default=None, max_length=40)
     notes: str | None = Field(default=None, max_length=1000)
 
 
@@ -120,6 +140,21 @@ def _initialize(conn: sqlite3.Connection) -> None:
       CHECK (ends_at > starts_at)
     );
     CREATE INDEX IF NOT EXISTS idx_bookings_studio_time ON bookings(studio_id, starts_at, ends_at);
+    CREATE TABLE IF NOT EXISTS projects (
+      id INTEGER PRIMARY KEY, name TEXT NOT NULL, client TEXT, description TEXT,
+      status TEXT NOT NULL DEFAULT 'planning', due_at TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS tasks (
+      id INTEGER PRIMARY KEY,
+      project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      assignee_id INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+      status TEXT NOT NULL DEFAULT 'todo', priority TEXT NOT NULL DEFAULT 'normal',
+      due_at TEXT, notes TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_tasks_project_status ON tasks(project_id, status);
     """)
     conn.commit()
 
@@ -240,5 +275,6 @@ def _register(resource: str, model: type[BaseModel]) -> None:
 for _resource, _model in (
     ("departments", DepartmentIn), ("staff", StaffIn), ("studios", StudioIn),
     ("equipment", EquipmentIn), ("bookings", BookingIn),
+    ("projects", ProjectIn), ("tasks", TaskIn),
 ):
     _register(_resource, _model)
