@@ -6,6 +6,7 @@ import os
 import re
 import sqlite3
 import uuid
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -51,7 +52,7 @@ def _safe_filename(filename: str | None) -> str:
 def list_assets(limit: int = 100, offset: int = 0) -> list[dict]:
     if not 1 <= limit <= 500 or offset < 0:
         raise HTTPException(422, detail="Invalid pagination.")
-    with _connect() as conn:
+    with closing(_connect()) as conn:
         rows = conn.execute(
             "SELECT id, filename, content_type, size_bytes, sha256, created_at FROM media_assets ORDER BY created_at DESC LIMIT ? OFFSET ?",
             (limit, offset),
