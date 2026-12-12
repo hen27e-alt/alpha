@@ -45,7 +45,8 @@ Open http://127.0.0.1:5173. Vite proxies the dashboard API requests to the local
 - GET /v1/capabilities — implemented and configured capabilities.
 - POST /v1/audio/transcriptions — multipart audio upload.
 - POST /v1/audio/speech — text-to-speech MP3 (OpenAI) or WAV (Piper) response.\n- `/v1/assets` — local media asset library: upload, list, download and delete audio/video files (100 MB limit).
-- /v1/operations — CRUD for departments, staff, studios, equipment and bookings.
+- /v1/operations — CRUD for departments, staff, studios, equipment, bookings, projects and tasks.
+- `/v1/recording-sessions` — create/list/update/delete recording sessions, assign projects/studios/engineers, and manage ordered takes linked to media assets.
 - The RTL UI includes live voice generation, audio transcription, a local media asset library, and operational management screens.
 
 ## Local speech engines
@@ -96,4 +97,11 @@ The local-first operations registry is available under `/v1/operations`:
 - Set `ALPHA_DATABASE_PATH` to choose the SQLite database file (default: `data/alpha.db`).
 
 This registry is a local development foundation. Before exposing ALPHA beyond loopback or connecting remote clients, add authentication, authorization, rate limiting, audit logging, and deployment hardening.
-\n\n### Media asset library\n\n- Upload audio/video source files to `POST /v1/assets` using multipart field `file`; list with `GET /v1/assets`; download with `GET /v1/assets/{id}/download`; delete with `DELETE /v1/assets/{id}`.\n- Files are stored outside the database under `ALPHA_MEDIA_ROOT` (default `media/assets`); metadata and SHA-256 checksums are stored in SQLite.\n- Uploads are limited to 100 MB and accepted extensions are explicitly allowlisted. The API does not expose arbitrary filesystem paths.\n- The transcription workspace provides a UI to save selected source files into this library and manage stored assets.\n
+\n\n### Media asset library\n\n- Upload audio/video source files to `POST /v1/assets` using multipart field `file`; list with `GET /v1/assets`; download with `GET /v1/assets/{id}/download`; delete with `DELETE /v1/assets/{id}`.\n- Files are stored outside the database under `ALPHA_MEDIA_ROOT` (default `media/assets`); metadata and SHA-256 checksums are stored in SQLite.\n- Uploads are limited to 100 MB and accepted extensions are explicitly allowlisted. The API does not expose arbitrary filesystem paths.\n- The transcription workspace provides a UI to save selected source files into this library and manage stored assets.
+
+### Recording sessions and takes
+
+- Create and track recording sessions with optional project, studio and engineer assignments.
+- Add ordered takes to a session, attach an existing library asset, record notes and approve a take.
+- Session details return the full take list; deleting a session cascades to its takes. Deleting a media asset leaves the take record intact and clears its asset reference.
+- The projects workspace includes the Hebrew RTL recording-session and take manager. API routes are under `/v1/recording-sessions`.\n
