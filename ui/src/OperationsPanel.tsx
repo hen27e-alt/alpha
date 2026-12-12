@@ -46,6 +46,13 @@ const displayFields: Record<Resource, string[]> = {
   bookings: ["title", "studio_id", "starts_at", "ends_at", "owner", "status"]
 };
 
+function toLocalDateTime(value: unknown) {
+  const date = new Date(String(value));
+  if (Number.isNaN(date.getTime())) return "";
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 16);
+}
+
 function readable(key: string, value: unknown) {
   const label = ({
     name: "שם", manager: "מנהל/ת", status: "סטטוס", full_name: "שם מלא", role: "תפקיד",
@@ -90,7 +97,7 @@ export default function OperationsPanel({ workspace }: { workspace: string }) {
   const openCreate = () => { setEditing(null); setValues({}); setError(""); setNotice(""); setFormOpen(true); };
   const openEdit = (row: Row) => {
     setEditing(row);
-    setValues(Object.fromEntries(fields[selected].map(field => [field.key, row[field.key] == null ? "" : (field.type === "datetime-local" ? String(row[field.key]).slice(0, 16) : String(row[field.key]))])));
+    setValues(Object.fromEntries(fields[selected].map(field => [field.key, row[field.key] == null ? "" : (field.type === "datetime-local" ? toLocalDateTime(row[field.key]) : String(row[field.key]))])));
     setError(""); setNotice(""); setFormOpen(true);
   };
 
