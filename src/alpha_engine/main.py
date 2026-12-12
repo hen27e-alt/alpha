@@ -74,7 +74,7 @@ async def create_transcription(
     file: UploadFile = File(...),
     language: str | None = Form(default=None),
 ) -> dict:
-    content = await file.read()
+    content = await file.read(100 * 1024 * 1024 + 1)
     if not content:
         raise HTTPException(status_code=400, detail={"code": "empty_audio", "message": "The uploaded audio file is empty."})
     if len(content) > 100 * 1024 * 1024:
