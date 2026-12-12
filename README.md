@@ -46,6 +46,7 @@ Open http://127.0.0.1:5173. Vite proxies the dashboard API requests to the local
 - POST /v1/audio/transcriptions — multipart audio upload.
 - POST /v1/audio/speech — text-to-speech MP3 (OpenAI) or WAV (Piper) response.
 - /v1/operations — CRUD for departments, staff, studios, equipment and bookings.
+- The RTL UI includes live voice generation and audio transcription forms, plus operational management screens.
 
 ## Local speech engines
 
