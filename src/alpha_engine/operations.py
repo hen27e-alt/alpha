@@ -196,13 +196,26 @@ def _delete(resource: str, item_id: int) -> dict[str, bool]:
 
 
 def _register(resource: str, model: type[BaseModel]) -> None:
-    router.add_api_route(f"/{resource}", lambda limit=Query(100, ge=1, le=500), offset=Query(0, ge=0), r=resource: _list(r, limit, offset), methods=["GET"], name=f"list_{resource}")
-    router.add_api_route(f"/{resource}", lambda payload, r=resource: _create(r, payload), methods=["POST"], response_model=None, name=f"create_{resource}", status_code=201)
-    router.add_api_route(f"/{resource}/{{item_id}}", lambda item_id, body, r=resource: _patch(r, item_id, body), methods=["PATCH"], name=f"patch_{resource}")
-    router.add_api_route(f"/{resource}/{{item_id}}", lambda item_id, r=resource: _delete(r, item_id), methods=["DELETE"], name=f"delete_{resource}")
+    def list_endpoint(limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0)):
+        return _list(resource, limit, offset)
+
+    def create_endpoint(payload):
+        return _create(resource, payload)
+
+    def patch_endpoint(item_id: int, body: PatchBody):
+        return _patch(resource, item_id, body)
+
+    def delete_endpoint(item_id: int):
+        return _delete(resource, item_id)
+
+    create_endpoint.__annotations__["payload"] = model
+    router.add_api_route(f"/{resource}", list_endpoint, methods=["GET"], name=f"list_{resource}")
+    router.add_api_route(f"/{resource}", create_endpoint, methods=["POST"], response_model=None, name=f"create_{resource}", status_code=201)
+    router.add_api_route(f"/{resource}/{{item_id}}", patch_endpoint, methods=["PATCH"], name=f"patch_{resource}")
+    router.add_api_route(f"/{resource}/{{item_id}}", delete_endpoint, methods=["DELETE"], name=f"delete_{resource}")
 
 
-# Explicit endpoints keep request validation and the public API schema predictable.
+# Explicit resource schemas keep request validation and OpenAPI predictable.
 for _resource, _model in (
     ("departments", DepartmentIn), ("staff", StaffIn), ("studios", StudioIn),
     ("equipment", EquipmentIn), ("bookings", BookingIn),
