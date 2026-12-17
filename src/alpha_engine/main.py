@@ -2,11 +2,12 @@
 
 import secrets
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Cookie, Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from importlib.util import find_spec
 from pathlib import Path
 from fastapi.responses import Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from alpha_engine import __version__
@@ -26,6 +27,7 @@ _bearer = HTTPBearer(auto_error=False)
 
 def require_api_access(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    alpha_session: str | None = Cookie(default=None),
 ) -> None:
     """Protect all production APIs with a constant-time checked bearer token.
 
@@ -42,7 +44,7 @@ def require_api_access(
             )
         return
 
-    supplied = credentials.credentials if credentials else ""
+    supplied = credentials.credentials if credentials else (alpha_session or "")
     if not secrets.compare_digest(supplied, expected):
         raise HTTPException(
             status_code=401,
@@ -68,6 +70,58 @@ app.include_router(recording_router, dependencies=[Depends(require_api_access)])
 class SpeechRequest(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
     voice: str | None = Field(default=None, max_length=64)
+
+
+class SessionRequest(BaseModel):
+    token: str = Field(min_length=1, max_length=512)
+
+
+@app.get("/auth/status")
+def auth_status(alpha_session: str | None = Cookie(default=None)) -> dict:
+    expected = getattr(settings, "api_token", "")
+    environment = getattr(settings, "environment", "development")
+    if not expected:
+        return {
+            "auth_required": environment == "production",
+            "authenticated": environment != "production",
+            "configuration_error": environment == "production",
+        }
+    authenticated = bool(alpha_session and secrets.compare_digest(alpha_session, expected))
+    return {"auth_required": True, "authenticated": authenticated, "configuration_error": False}
+
+
+@app.post("/auth/session")
+def create_session(payload: SessionRequest, response: Response) -> dict:
+    expected = getattr(settings, "api_token", "")
+    environment = getattr(settings, "environment", "development")
+    if not expected:
+        if environment == "production":
+            raise HTTPException(
+                status_code=503,
+                detail={"code": "api_auth_not_configured", "message": "ALPHA API authentication is not configured."},
+            )
+        return {"authenticated": True, "auth_required": False}
+    if not secrets.compare_digest(payload.token, expected):
+        raise HTTPException(
+            status_code=401,
+            detail={"code": "unauthorized", "message": "The access token is incorrect."},
+        )
+    response.set_cookie(
+        key="alpha_session",
+        value=expected,
+        httponly=True,
+        secure=environment == "production",
+        samesite="strict",
+        path="/",
+        max_age=8 * 60 * 60,
+    )
+    return {"authenticated": True, "auth_required": True}
+
+
+@app.post("/auth/logout")
+def logout(response: Response) -> dict:
+    response.delete_cookie(key="alpha_session", path="/", httponly=True, samesite="strict")
+    return {"authenticated": False}
 
 
 @app.get("/health")
@@ -164,3 +218,9 @@ def create_speech(request: SpeechRequest) -> Response:
     extension = "wav" if settings.speech_provider == "piper" else "mp3"
     media_type = "audio/wav" if extension == "wav" else "audio/mpeg"
     return Response(content=audio, media_type=media_type, headers={"Content-Disposition": f'attachment; filename="alpha-speech.{extension}"'})
+
+
+# Serve the production-built React application from the same origin as the API.
+_ui_dist = Path(__file__).resolve().parents[2] / "ui" / "dist"
+if _ui_dist.is_dir():
+    app.mount("/", StaticFiles(directory=str(_ui_dist), html=True), name="alpha-studio")
