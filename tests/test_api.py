@@ -142,3 +142,26 @@ def test_transcription_enforces_configured_upload_limit(monkeypatch):
     )
     assert response.status_code == 413
     assert response.json()["detail"]["code"] == "audio_too_large"
+
+
+
+def test_auth_session_cookie_unlocks_api_and_can_be_revoked(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from alpha_engine import main
+
+    monkeypatch.setattr(main, "settings", SimpleNamespace(api_token="session-secret", environment="production"))
+    monkeypatch.setenv("ALPHA_DATABASE_PATH", str(tmp_path / "alpha.db"))
+
+    assert client.get("/auth/status").json()["authenticated"] is False
+    rejected = client.post("/auth/session", json={"token": "wrong"})
+    assert rejected.status_code == 401
+
+    accepted = client.post("/auth/session", json={"token": "session-secret"})
+    assert accepted.status_code == 200
+    assert accepted.json()["authenticated"] is True
+    assert client.get("/auth/status").json()["authenticated"] is True
+    assert client.get("/v1/operations/departments").status_code == 200
+
+    client.post("/auth/logout")
+    assert client.get("/auth/status").json()["authenticated"] is False
+    assert client.get("/v1/operations/departments").status_code == 401
