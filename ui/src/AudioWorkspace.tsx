@@ -24,7 +24,7 @@ export default function AudioWorkspace({ workspace }: Props) {
 
   const loadAssets = async () => {
     try {
-      const response = await fetch("/api/v1/assets");
+      const response = await fetch("/v1/assets");
       if (response.ok) setAssets(await response.json());
     } catch { /* API errors are shown when the user attempts an operation. */ }
   };
@@ -37,7 +37,7 @@ export default function AudioWorkspace({ workspace }: Props) {
     try {
       const form = new FormData();
       form.append("file", file);
-      const response = await fetch("/api/v1/assets", { method: "POST", body: form });
+      const response = await fetch("/v1/assets", { method: "POST", body: form });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload?.detail?.message ?? "שמירת הקובץ נכשלה");
       setNotice("הקובץ נשמר בספריית המדיה");
@@ -49,7 +49,7 @@ export default function AudioWorkspace({ workspace }: Props) {
   const removeAsset = async (id: string) => {
     setAssetBusy(true); setError("");
     try {
-      const response = await fetch(`/api/v1/assets/${id}`, { method: "DELETE" });
+      const response = await fetch(`/v1/assets/${id}`, { method: "DELETE" });
       if (!response.ok) throw new Error("מחיקת הקובץ נכשלה");
       await loadAssets(); setNotice("הקובץ הוסר מספריית המדיה");
     } catch (e) { setError(e instanceof Error ? e.message : "שגיאה במחיקה"); }
@@ -57,7 +57,7 @@ export default function AudioWorkspace({ workspace }: Props) {
   };
   useEffect(() => {
     let alive = true;
-    fetch("/api/v1/capabilities")
+    fetch("/v1/capabilities")
       .then(response => { if (!response.ok) throw new Error("capabilities"); return response.json(); })
       .then(data => { if (alive) setCapability(data.capabilities?.[isVoice ? "audio.speech" : "audio.transcription"] ?? null); })
       .catch(() => { if (alive) setCapability(null); });
@@ -70,7 +70,7 @@ export default function AudioWorkspace({ workspace }: Props) {
     event.preventDefault();
     setBusy(true); setError(""); setNotice("");
     try {
-      const response = await fetch("/api/v1/audio/speech", {
+      const response = await fetch("/v1/audio/speech", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text, ...(voice.trim() ? { voice: voice.trim() } : {}) })
       });
@@ -93,7 +93,7 @@ export default function AudioWorkspace({ workspace }: Props) {
       const form = new FormData();
       form.append("file", file);
       if (language !== "auto") form.append("language", language);
-      const response = await fetch("/api/v1/audio/transcriptions", { method: "POST", body: form });
+      const response = await fetch("/v1/audio/transcriptions", { method: "POST", body: form });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload?.detail?.message ?? "התמלול נכשל");
       setTranscript(payload.text ?? "");
@@ -120,7 +120,7 @@ export default function AudioWorkspace({ workspace }: Props) {
       <div className="audio-form-footer"><label className="audio-label voice-label">שפת התמלול<select value={language} onChange={event => setLanguage(event.target.value)}><option value="he">עברית</option><option value="en">אנגלית</option><option value="auto">זיהוי אוטומטי</option></select></label><div className="ops-actions"><button className="ops-secondary" type="button" onClick={() => void saveAsset()} disabled={assetBusy || !file}><Archive size={15}/> שמירה בספרייה</button><button className="ops-primary" type="submit" disabled={busy || !file || !capability?.available}>{busy ? <LoaderCircle className="spin" size={16}/> : <Sparkles size={16}/>} התחל תמלול</button></div></div>
       {transcript && <div className="transcript-result"><div className="audio-result-head"><strong>תמלול שהתקבל</strong><button type="button" onClick={() => void navigator.clipboard.writeText(transcript)}>העתקת טקסט</button></div><textarea readOnly value={transcript}/></div>}
     </form>}
-    {workspace === "transcription" && <section className="audio-tool-card asset-library"><div className="audio-tool-heading"><div className="module-icon"><Archive size={19}/></div><div><span className="section-kicker">MEDIA LIBRARY</span><h2>ספריית חומרי הגלם</h2><p>קבצי אודיו ווידאו שנשמרו מקומית ב־ALPHA.</p></div></div>{assets.length === 0 ? <div className="ops-empty">הספרייה עדיין ריקה. בחר קובץ ושמור אותו כאן.</div> : <div className="asset-list">{assets.map(asset => <div className="asset-row" key={asset.id}><div><strong>{asset.filename}</strong><span>{(asset.size_bytes / (1024 * 1024)).toFixed(1)} MB · {new Date(asset.created_at).toLocaleString("he-IL")}</span></div><div className="ops-row-actions"><a className="ops-icon-btn" href={`/api/v1/assets/${asset.id}/download`} download aria-label="הורדה"><Download size={15}/></a><button className="ops-icon-btn danger" type="button" disabled={assetBusy} onClick={() => void removeAsset(asset.id)} aria-label="מחיקה"><Trash2 size={15}/></button></div></div>)}</div>}</section>}\n    {error && <div className="ops-alert error" role="alert">{error}</div>}
+    {workspace === "transcription" && <section className="audio-tool-card asset-library"><div className="audio-tool-heading"><div className="module-icon"><Archive size={19}/></div><div><span className="section-kicker">MEDIA LIBRARY</span><h2>ספריית חומרי הגלם</h2><p>קבצי אודיו ווידאו שנשמרו מקומית ב־ALPHA.</p></div></div>{assets.length === 0 ? <div className="ops-empty">הספרייה עדיין ריקה. בחר קובץ ושמור אותו כאן.</div> : <div className="asset-list">{assets.map(asset => <div className="asset-row" key={asset.id}><div><strong>{asset.filename}</strong><span>{(asset.size_bytes / (1024 * 1024)).toFixed(1)} MB · {new Date(asset.created_at).toLocaleString("he-IL")}</span></div><div className="ops-row-actions"><a className="ops-icon-btn" href={`/v1/assets/${asset.id}/download`} download aria-label="הורדה"><Download size={15}/></a><button className="ops-icon-btn danger" type="button" disabled={assetBusy} onClick={() => void removeAsset(asset.id)} aria-label="מחיקה"><Trash2 size={15}/></button></div></div>)}</div>}</section>}\n    {error && <div className="ops-alert error" role="alert">{error}</div>}
     {notice && <div className="ops-alert success" role="status">{notice}</div>}
     {!capability?.available && <p className="audio-hint">כדי להפעיל את הכלי, יש להגדיר ספק מתאים ב־.env ולהפעיל מחדש את שרת ALPHA. מצב המנוע מוצג כאן מתוך ה־API, לא מתוך נתוני דמה.</p>}
   </div>;

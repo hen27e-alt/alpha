@@ -27,3 +27,11 @@ jobs:
         working-directory: ui
       - run: npm run build
         working-directory: ui
+
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build production image (includes ALPHA Studio UI)
+        run: docker build -t alpha-studio:ci .

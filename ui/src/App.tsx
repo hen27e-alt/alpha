@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
 import OperationsPanel from "./OperationsPanel";
 import AudioWorkspace from "./AudioWorkspace";
 import RecordingPanel from "./RecordingPanel";
@@ -48,32 +49,90 @@ export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
   const [capabilities, setCapabilities] = useState<Capabilities>({});
   const [apiState, setApiState] = useState<"loading" | "online" | "offline">("loading");
+  const [authState, setAuthState] = useState<"checking" | "ready" | "required">("checking");
+  const [accessToken, setAccessToken] = useState("");
+  const [authError, setAuthError] = useState("");
+
+  const loadDashboard = async () => {
+    const [h, c] = await Promise.all([
+      fetch("/health").then(r => { if (!r.ok) throw new Error("health"); return r.json(); }),
+      fetch("/v1/capabilities").then(r => { if (!r.ok) throw new Error("capabilities"); return r.json(); })
+    ]);
+    setHealth(h);
+    setCapabilities(c.capabilities ?? {});
+    setApiState("online");
+  };
 
   useEffect(() => {
     let alive = true;
     const load = async () => {
       try {
-        const [h, c] = await Promise.all([
-          fetch("/api/health").then(r => { if (!r.ok) throw new Error("health"); return r.json(); }),
-          fetch("/api/v1/capabilities").then(r => { if (!r.ok) throw new Error("capabilities"); return r.json(); })
-        ]);
+        const response = await fetch("/auth/status");
+        if (!response.ok) throw new Error("auth_status");
+        const auth = await response.json();
         if (!alive) return;
-        setHealth(h);
-        setCapabilities(c.capabilities ?? {});
-        setApiState("online");
+        if (auth.configuration_error || (auth.auth_required && !auth.authenticated)) {
+          if (auth.configuration_error) setAuthError("ALPHA מוגדרת בסביבת Production אך ALPHA_API_TOKEN לא הוגדר בשרת.");
+          setAuthState("required");
+          setApiState("offline");
+          return;
+        }
+        await loadDashboard();
+        if (alive) setAuthState("ready");
       } catch {
-        if (alive) setApiState("offline");
+        if (alive) {
+          setApiState("offline");
+          setAuthState("required");
+          setAuthError("לא ניתן להתחבר לשירות ALPHA. בדוק שהשרת פועל.");
+        }
       }
     };
     void load();
     return () => { alive = false; };
   }, []);
 
+  const signIn = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setAuthError("");
+    try {
+      const response = await fetch("/auth/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: accessToken })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload?.detail?.message ?? "ההתחברות נכשלה");
+      setAccessToken("");
+      await loadDashboard();
+      setAuthState("ready");
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "ההתחברות נכשלה");
+    }
+  };
+
   const groups = useMemo(() => [...new Set(nav.map(n => n.group))], []);
   const transcription = capabilities["audio.transcription"];
   const speech = capabilities["audio.speech"];
   const activeModule = moduleCopy[active];
   const ActiveIcon = activeModule?.icon;
+
+  if (authState === "checking") {
+    return <div className="auth-screen" dir="rtl"><div className="auth-card"><div className="brand-mark"><AudioLines size={28}/></div><div className="brand-name">ALPHA</div><p>מתחבר לסביבת העבודה...</p></div></div>;
+  }
+
+  if (authState === "required") {
+    return <div className="auth-screen" dir="rtl"><form className="auth-card" onSubmit={signIn}>
+      <div className="brand-mark"><AudioLines size={28}/></div>
+      <div className="brand-name">ALPHA</div>
+      <span className="section-kicker">SECURE STUDIO ACCESS</span>
+      <h1>כניסה לאולפן</h1>
+      <p>הזן את מפתח הגישה של ALPHA כדי לפתוח את סביבת העבודה המאובטחת.</p>
+      <label htmlFor="alpha-token">מפתח גישה</label>
+      <input id="alpha-token" type="password" autoComplete="current-password" value={accessToken} onChange={e => setAccessToken(e.target.value)} placeholder="ALPHA API Token" required />
+      {authError && <div className="ops-alert error" role="alert">{authError}</div>}
+      <button className="ops-primary" type="submit" disabled={!accessToken.trim()}>כניסה מאובטחת <ShieldCheck size={16}/></button>
+    </form></div>;
+  }
 
   return (
     <div className="app-shell">
