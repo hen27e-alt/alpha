@@ -254,13 +254,6 @@ def create_speech(request: SpeechRequest) -> Response:
     media_type = "audio/wav" if extension == "wav" else "audio/mpeg"
     return Response(content=audio, media_type=media_type, headers={"Content-Disposition": f'attachment; filename="alpha-speech.{extension}"'})
 
-
-# Serve the production-built React application from the same origin as the API.
-_ui_dist = Path(__file__).resolve().parents[2] / "ui" / "dist"
-if _ui_dist.is_dir():
-    app.mount("/", StaticFiles(directory=str(_ui_dist), html=True), name="alpha-studio")
-
-
 # Serve the production-built React application from the same origin as the API.
 _ui_dist = Path(__file__).resolve().parents[2] / "ui" / "dist"
 if _ui_dist.is_dir():
