@@ -37,7 +37,7 @@ npm install
 npm run dev
 ```
 
-Open http://127.0.0.1:5173. Vite proxies dashboard and API requests to the local service at 127.0.0.1:8101. For a production container, open the service root on port 8101.
+Open http://127.0.0.1:5173. Vite proxies dashboard and API requests to the local service at 127.0.0.1:8101. For a production container, build the image with `docker build -t alpha-studio .` and open the service root on port 8101. The image builds and packages the React interface; it does not copy local `.env` files, model weights, or user media into the image.
 
 ## API security
 
