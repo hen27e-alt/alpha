@@ -8,7 +8,6 @@ from importlib.util import find_spec
 from pathlib import Path
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from alpha_engine import __version__
@@ -120,36 +119,6 @@ def create_session(payload: SessionRequest, response: Response) -> dict:
         path="/",
         max_age=8 * 60 * 60,
     )
-    return {"authenticated": True, "auth_required": True}
-
-
-@app.post("/auth/logout")
-def logout(response: Response) -> dict:
-    response.delete_cookie(key="alpha_session", path="/", httponly=True, samesite="strict")
-    return {"authenticated": False}
-
-
-@app.get("/auth/status")
-def auth_status(alpha_session: str | None = Cookie(default=None)) -> dict:
-    expected = getattr(settings, "api_token", "")
-    environment = getattr(settings, "environment", "development")
-    if not expected:
-        return {"auth_required": environment == "production", "authenticated": environment != "production", "configuration_error": environment == "production"}
-    authenticated = bool(alpha_session and secrets.compare_digest(alpha_session, expected))
-    return {"auth_required": True, "authenticated": authenticated, "configuration_error": False}
-
-
-@app.post("/auth/session")
-def create_session(payload: SessionRequest, response: Response) -> dict:
-    expected = getattr(settings, "api_token", "")
-    environment = getattr(settings, "environment", "development")
-    if not expected:
-        if environment == "production":
-            raise HTTPException(status_code=503, detail={"code": "api_auth_not_configured", "message": "ALPHA API authentication is not configured."})
-        return {"authenticated": True, "auth_required": False}
-    if not secrets.compare_digest(payload.token, expected):
-        raise HTTPException(status_code=401, detail={"code": "unauthorized", "message": "The access token is incorrect."})
-    response.set_cookie(key="alpha_session", value=expected, httponly=True, secure=environment == "production", samesite="strict", path="/", max_age=8 * 60 * 60)
     return {"authenticated": True, "auth_required": True}
 
 
