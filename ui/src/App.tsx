@@ -8,7 +8,7 @@ import {
   CalendarDays, Check, ChevronLeft, CircleHelp, Clock3, Command,
   FileAudio, FolderKanban, Headphones, LayoutDashboard, Mic2,
   Music2, RadioTower, Settings2, ShieldCheck, Sparkles, Users2,
-  Volume2, WandSparkles, Waves, Workflow
+  Volume2, WandSparkles, Waves, Workflow, RefreshCw
 } from "lucide-react";
 
 type Health = { status: string; service: string; version: string };
@@ -147,14 +147,14 @@ export default function App() {
             <div className="nav-label">{group}</div>
             {nav.filter(n => n.group === group).map(item => {
               const Icon = item.icon;
-              return <button key={item.id} className={`nav-item ${active === item.id ? "active" : ""}`} onClick={() => setActive(item.id)}>
+              return <button key={item.id} className={`nav-item ${active === item.id ? "active" : ""}`} aria-current={active === item.id ? "page" : undefined} onClick={() => setActive(item.id)}>
                 <Icon size={17} strokeWidth={1.8}/><span>{item.label}</span>{active === item.id && <span className="active-dot"/>}
               </button>;
             })}
           </div>)}
         </nav>
         <div className="sidebar-bottom">
-          <div className="support-link"><CircleHelp size={16}/><span>מרכז עזרה ותיעוד</span></div>
+          <button className="support-link" type="button" onClick={() => setActive("settings")}><CircleHelp size={16}/><span>הגדרות, חיבורים ותיעוד</span></button>
           <div className="user-card"><div className="user-avatar">H</div><div className="user-meta"><strong>מנהל מערכת</strong><span>בעל הרשאות מלאות</span></div><Settings2 size={16}/></div>
         </div>
       </aside>
@@ -162,13 +162,13 @@ export default function App() {
       <main className="main-area">
         <header className="topbar">
           <div className="breadcrumbs"><span>ALPHA</span><span className="crumb-sep">/</span><strong>{active === "overview" ? "מרכז שליטה" : activeModule?.title}</strong></div>
-          <div className="top-actions"><div className={`system-status ${apiState}`}><span className="status-pulse"/>{apiState === "online" ? "השרת מחובר" : apiState === "offline" ? "השרת לא מחובר" : "בודק חיבור"}</div><button className="icon-button" aria-label="פעילות מערכת"><Activity size={17}/></button><button className="icon-button" aria-label="עזרה"><CircleHelp size={17}/></button></div>
+          <div className="top-actions"><div className={`system-status ${apiState}`}><span className="status-pulse"/>{apiState === "online" ? "השרת מחובר" : apiState === "offline" ? "השרת לא מחובר" : "בודק חיבור"}</div><button className="icon-button" type="button" aria-label="רענון מצב המערכת" title="רענון מצב המערכת" onClick={() => { void loadDashboard().catch(() => setApiState("offline")); }}><RefreshCw size={16}/></button><button className="icon-button" type="button" aria-label="הגדרות ועזרה" title="הגדרות ועזרה" onClick={() => setActive("settings")}><CircleHelp size={17}/></button></div>
         </header>
 
         <div className="content">
           {active === "overview" ? <>
             <section className="hero">
-              <div className="hero-copy"><div className="eyebrow"><Sparkles size={14}/> THE CREATIVE AUDIO PLATFORM</div><h1>כל עולם הסאונד.<br/><span>במקום אחד.</span></h1><p>סביבת הפקה חכמה שמחברת קריינות, דיבוב, הקלטות, עיבוד אודיו, מוזיקה, רדיו וניהול אולפנים.</p><div className="hero-meta"><span><ShieldCheck size={14}/> Local-first architecture</span><span><Workflow size={14}/> Modular AI engines</span><span><Command size={14}/> NEXUS-ready API</span></div></div>
+              <div className="hero-copy"><div className="eyebrow"><Sparkles size={14}/> THE CREATIVE AUDIO PLATFORM</div><h1>כל עולם הסאונד.<br/><span>במקום אחד.</span></h1><p>מרכז הפקה מקצועי לקריינות, תמלול, הקלטות וניהול אולפן — עם מנועים ויכולות שמוצגים לפי מצבם בפועל.</p><div className="hero-meta"><span><ShieldCheck size={14}/> Local-first architecture</span><span><Workflow size={14}/> Modular AI engines</span><span><Command size={14}/> NEXUS-ready API</span></div></div>
               <div className="hero-art"><div className="orb orb-one"/><div className="orb orb-two"/><div className="wave-ring ring-one"/><div className="wave-ring ring-two"/><div className="hero-core"><AudioWaveform size={54} strokeWidth={1.1}/><span>ALPHA</span></div><div className="floating-chip chip-a"><Mic2 size={15}/> VOICE</div><div className="floating-chip chip-b"><Waves size={15}/> AUDIO</div><div className="floating-chip chip-c"><RadioTower size={15}/> LIVE</div></div>
             </section>
 
@@ -182,7 +182,7 @@ export default function App() {
 
             <div className="section-heading modules-heading"><div><div className="section-kicker">PRODUCTION WORKSPACES</div><h2>סביבות העבודה</h2></div><span className="muted-count">11 סביבות עבודה</span></div>
             <section className="module-grid">
-              {nav.filter(n => n.id !== "overview").map((item, i) => {const Icon = item.icon; return <button className="module-card" key={item.id} onClick={() => setActive(item.id)}><div className="module-icon"><Icon size={19}/></div><div className="module-info"><strong>{item.label}</strong><span>{["voice", "transcription", "departments", "studios", "schedule", "projects"].includes(item.id) ? "API פעיל" : "במפת הפיתוח"}</span></div><ChevronLeft size={16} className="module-arrow"/></button>;})}
+              {nav.filter(n => n.id !== "overview").map((item, i) => {const Icon = item.icon; return <button className="module-card" key={item.id} onClick={() => setActive(item.id)}><div className="module-icon"><Icon size={19}/></div><div className="module-info"><strong>{item.label}</strong><span>{item.id === "voice" ? (speech?.available ? `מנוע פעיל · ${speech.provider ?? ""}` : "מנוע קריינות לא מוגדר") : item.id === "transcription" ? (transcription?.available ? `מנוע פעיל · ${transcription.provider ?? ""}` : "מנוע תמלול לא מוגדר") : ["departments", "studios", "schedule", "projects"].includes(item.id) ? "ניהול נתונים דרך API" : "בתכנון · עדיין לא זמין"}</span></div><ChevronLeft size={16} className="module-arrow"/></button>;})}
             </section>
             <footer className="footer-note"><span className="footer-mark"><AudioLines size={15}/></span><span>ALPHA is an independent production system. NEXUS connects through a versioned API.</span><span className="build-label">FOUNDATION BUILD</span></footer>
           </> : <section className="module-view">
