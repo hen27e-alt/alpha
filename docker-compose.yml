@@ -1,0 +1,8 @@
+services:
+  alpha:
+    build: .
+    ports:
+      - "${ALPHA_PORT:-8101}:${ALPHA_PORT:-8101}"
+    env_file:
+      - .env
+    restart: unless-stopped
