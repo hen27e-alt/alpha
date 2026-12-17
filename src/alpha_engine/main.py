@@ -1,6 +1,9 @@
-"""ALPHA HTTP API."""
+"""ALPHA HTTP API with protected production endpoints and local-first audio providers."""
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+import secrets
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from importlib.util import find_spec
 from pathlib import Path
 from fastapi.responses import Response
@@ -18,14 +21,48 @@ from alpha_engine.providers.openai_audio import (
     transcribe_audio,
 )
 
+_bearer = HTTPBearer(auto_error=False)
+
+
+def require_api_access(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+) -> None:
+    """Protect all production APIs with a constant-time checked bearer token.
+
+    /health remains public for process monitoring. Development can run without
+    a token; production fails closed if the token is not configured.
+    """
+    expected = getattr(settings, "api_token", "")
+    environment = getattr(settings, "environment", "development")
+    if not expected:
+        if environment == "production":
+            raise HTTPException(
+                status_code=503,
+                detail={"code": "api_auth_not_configured", "message": "ALPHA API authentication is not configured."},
+            )
+        return
+
+    supplied = credentials.credentials if credentials else ""
+    if not secrets.compare_digest(supplied, expected):
+        raise HTTPException(
+            status_code=401,
+            detail={"code": "unauthorized", "message": "A valid bearer token is required."},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+
+_is_production = getattr(settings, "environment", "development") == "production"
 app = FastAPI(
     title="ALPHA",
     description="Independent audio, speech, and language engine",
     version=__version__,
+    docs_url=None if _is_production else "/docs",
+    redoc_url=None,
+    openapi_url=None if _is_production else "/openapi.json",
 )
-app.include_router(operations_router)
-app.include_router(assets_router)
-app.include_router(recording_router)
+app.include_router(operations_router, dependencies=[Depends(require_api_access)])
+app.include_router(assets_router, dependencies=[Depends(require_api_access)])
+app.include_router(recording_router, dependencies=[Depends(require_api_access)])
 
 
 class SpeechRequest(BaseModel):
@@ -38,7 +75,7 @@ def health() -> dict:
     return {"status": "ok", "service": "alpha", "version": __version__}
 
 
-@app.get("/v1/capabilities")
+@app.get("/v1/capabilities", dependencies=[Depends(require_api_access)])
 def capabilities() -> dict:
     transcription_provider = settings.transcription_provider
     speech_provider = settings.speech_provider
@@ -73,32 +110,48 @@ def capabilities() -> dict:
     }
 
 
-@app.post("/v1/audio/transcriptions")
+@app.post("/v1/audio/transcriptions", dependencies=[Depends(require_api_access)])
 async def create_transcription(
     file: UploadFile = File(...),
     language: str | None = Form(default=None),
 ) -> dict:
-    content = await file.read(100 * 1024 * 1024 + 1)
+    content_type = (file.content_type or "").lower()
+    if not (content_type.startswith("audio/") or content_type == "application/octet-stream"):
+        raise HTTPException(
+            status_code=415,
+            detail={"code": "unsupported_media_type", "message": "Upload an audio file."},
+        )
+
+    max_upload_bytes = getattr(settings, "max_upload_bytes", 25 * 1024 * 1024)
+    content = await file.read(max_upload_bytes + 1)
     if not content:
         raise HTTPException(status_code=400, detail={"code": "empty_audio", "message": "The uploaded audio file is empty."})
-    if len(content) > 100 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail={"code": "audio_too_large", "message": "Maximum upload size is 100 MB."})
+    if len(content) > max_upload_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail={"code": "audio_too_large", "message": "The audio upload exceeds ALPHA_MAX_UPLOAD_BYTES."},
+        )
+    selected_language = (language or getattr(settings, "default_language", "he")).strip().lower()
+    if not selected_language or len(selected_language) > 12:
+        raise HTTPException(status_code=422, detail={"code": "invalid_language", "message": "Provide a valid language code."})
     try:
         if settings.transcription_provider == "local":
-            result = transcribe_local(content, language)
+            result = transcribe_local(content, selected_language)
         else:
-            result = transcribe_audio(file.filename or "audio.bin", content, file.content_type, language)
+            result = transcribe_audio(file.filename or "audio.bin", content, content_type, selected_language)
     except LocalEngineUnavailable as exc:
         raise HTTPException(status_code=503, detail={"code": "local_engine_unavailable", "message": str(exc)}) from exc
     except ProviderNotConfigured:
         raise HTTPException(status_code=503, detail={"code": "provider_not_configured", "message": "Configure OPENAI_API_KEY or select a configured local provider."})
     except Exception as exc:
         raise HTTPException(status_code=502, detail={"code": "transcription_failed", "message": "The audio provider could not complete the transcription."}) from exc
-    return result
+    return {**result, "language": result.get("language") or selected_language}
 
 
-@app.post("/v1/audio/speech")
+@app.post("/v1/audio/speech", dependencies=[Depends(require_api_access)])
 def create_speech(request: SpeechRequest) -> Response:
+    if not request.text.strip():
+        raise HTTPException(status_code=422, detail={"code": "empty_text", "message": "Text must contain non-whitespace characters."})
     try:
         local_piper = settings.speech_provider == "piper"
         audio = synthesize_local(request.text) if local_piper else synthesize_speech(request.text, request.voice)
