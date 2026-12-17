@@ -18,6 +18,9 @@ app = FastAPI(
     version=__version__,
 )
 
+# Bound request memory before passing user uploads to the provider.
+MAX_AUDIO_UPLOAD_BYTES = 25 * 1024 * 1024
+
 
 class SpeechRequest(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
@@ -48,7 +51,15 @@ async def create_transcription(
     file: UploadFile = File(...),
     language: str | None = Form(default=None),
 ) -> dict:
-    content = await file.read()
+    content = await file.read(MAX_AUDIO_UPLOAD_BYTES + 1)
+    if len(content) > MAX_AUDIO_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail={
+                "code": "audio_too_large",
+                "message": f"Audio upload exceeds the {MAX_AUDIO_UPLOAD_BYTES // (1024 * 1024)} MiB limit.",
+            },
+        )
     if not content:
         raise HTTPException(status_code=400, detail={"code": "empty_audio", "message": "The uploaded audio file is empty."})
     try:
