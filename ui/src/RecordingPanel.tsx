@@ -28,11 +28,11 @@ export default function RecordingPanel() {
     setBusy(true); setError("");
     try {
       const [s,p,st,team,a] = await Promise.all([
-        fetch("/api/v1/recording-sessions").then(r => {if(!r.ok) throw new Error("טעינת סשנים נכשלה"); return r.json();}),
-        fetch("/api/v1/operations/projects").then(r => r.json()),
-        fetch("/api/v1/operations/studios").then(r => r.json()),
-        fetch("/api/v1/operations/staff").then(r => r.json()),
-        fetch("/api/v1/assets").then(r => r.json())
+        fetch("/v1/recording-sessions").then(r => {if(!r.ok) throw new Error("טעינת סשנים נכשלה"); return r.json();}),
+        fetch("/v1/operations/projects").then(r => r.json()),
+        fetch("/v1/operations/studios").then(r => r.json()),
+        fetch("/v1/operations/staff").then(r => r.json()),
+        fetch("/v1/assets").then(r => r.json())
       ]);
       setSessions(s); setProjects(p); setStudios(st); setStaff(team); setAssets(a);
     } catch(e) { setError(e instanceof Error ? e.message : "שגיאה בטעינה"); }
@@ -41,7 +41,7 @@ export default function RecordingPanel() {
 
   const loadTakes = useCallback(async (id: number) => {
     try {
-      const response = await fetch(`/api/v1/recording-sessions/${id}`);
+      const response = await fetch(`/v1/recording-sessions/${id}`);
       if (!response.ok) throw new Error("טעינת הטייקים נכשלה");
       const data = await response.json(); setTakes(data.takes); setSelected(id);
     } catch(e) { setError(e instanceof Error ? e.message : "שגיאה בטעינת טייקים"); }
@@ -52,7 +52,7 @@ export default function RecordingPanel() {
   const createSession = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError(""); setNotice("");
     try {
-      const response = await fetch("/api/v1/recording-sessions", {
+      const response = await fetch("/v1/recording-sessions", {
         method: "POST", headers: {"Content-Type":"application/json"},
         body: JSON.stringify({title, project_id: projectId ? Number(projectId) : null, studio_id: studioId ? Number(studioId) : null, engineer_id: engineerId ? Number(engineerId) : null})
       });
@@ -66,7 +66,7 @@ export default function RecordingPanel() {
     event.preventDefault(); if (!selected) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      const response = await fetch(`/api/v1/recording-sessions/${selected}/takes`, {
+      const response = await fetch(`/v1/recording-sessions/${selected}/takes`, {
         method: "POST", headers: {"Content-Type":"application/json"},
         body: JSON.stringify({asset_id: assetId || null, notes: takeNotes || null})
       });
@@ -80,7 +80,7 @@ export default function RecordingPanel() {
     if (!selected) return;
     setBusy(true); setError("");
     try {
-      const response = await fetch(`/api/v1/recording-sessions/${selected}/takes/${take.id}`, {
+      const response = await fetch(`/v1/recording-sessions/${selected}/takes/${take.id}`, {
         method: "PATCH", headers: {"Content-Type":"application/json"}, body: JSON.stringify({values:{status:"approved"}})
       });
       if (!response.ok) throw new Error("לא ניתן לאשר את הטייק");
@@ -93,7 +93,7 @@ export default function RecordingPanel() {
     if (!window.confirm("למחוק את הסשן ואת רשימת הטייקים שלו?")) return;
     setBusy(true);
     try {
-      const response = await fetch(`/api/v1/recording-sessions/${id}`, {method:"DELETE"});
+      const response = await fetch(`/v1/recording-sessions/${id}`, {method:"DELETE"});
       if (!response.ok) throw new Error("מחיקת הסשן נכשלה");
       if (selected === id) {setSelected(null); setTakes([]);}
       await load(); setNotice("הסשן נמחק");
