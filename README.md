@@ -29,7 +29,7 @@ uvicorn alpha_engine.main:app --reload --host 127.0.0.1 --port 8101
 
 ## Run the UI
 
-Requires Node.js 20+.
+Requires Node.js 20+. In development, Vite proxies health, authentication and versioned API paths to the backend. In a production Docker image, the React app is built during image creation and served by FastAPI at the service root on the same origin as the API.
 
 ```powershell
 cd ui
@@ -37,7 +37,7 @@ npm install
 npm run dev
 ```
 
-Open http://127.0.0.1:5173. Vite proxies the dashboard API requests to the local service at 127.0.0.1:8101.
+Open http://127.0.0.1:5173. Vite proxies dashboard and API requests to the local service at 127.0.0.1:8101. For a production container, open the service root on port 8101.
 
 ## API security
 
