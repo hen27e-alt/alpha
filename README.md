@@ -104,7 +104,7 @@ The local-first operations registry is available under `/v1/operations`:
 - A studio cannot receive overlapping non-cancelled bookings. Adjacent sessions are allowed.
 - Set `ALPHA_DATABASE_PATH` to choose the SQLite database file (default: `data/alpha.db`).
 
-This registry is a local development foundation. Before exposing ALPHA beyond loopback or connecting remote clients, add authentication, authorization, rate limiting, audit logging, and deployment hardening.
+The API now supports bearer-token protection across all versioned API routes. Before public or multi-user deployment, add user-level authorization/RBAC, rate limiting, audit logging, CORS allowlists, and backup/restore operations.
 \n\n### Media asset library\n\n- Upload audio/video source files to `POST /v1/assets` using multipart field `file`; list with `GET /v1/assets`; download with `GET /v1/assets/{id}/download`; delete with `DELETE /v1/assets/{id}`.\n- Files are stored outside the database under `ALPHA_MEDIA_ROOT` (default `media/assets`); metadata and SHA-256 checksums are stored in SQLite.\n- Uploads are limited to 100 MB and accepted extensions are explicitly allowlisted. The API does not expose arbitrary filesystem paths.\n- The transcription workspace provides a UI to save selected source files into this library and manage stored assets.
 
 ### Recording sessions and takes
