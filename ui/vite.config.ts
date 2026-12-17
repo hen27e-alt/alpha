@@ -8,11 +8,9 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
-      "/api": {
-        target: "http://127.0.0.1:8101",
-        changeOrigin: false,
-        rewrite: (path) => path.replace(/^\/api/, "")
-      }
+      "/health": { target: "http://127.0.0.1:8101", changeOrigin: false },
+      "/auth": { target: "http://127.0.0.1:8101", changeOrigin: false },
+      "/v1": { target: "http://127.0.0.1:8101", changeOrigin: false }
     }
   }
 });
