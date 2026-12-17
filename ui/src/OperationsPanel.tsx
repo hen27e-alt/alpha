@@ -96,7 +96,7 @@ export default function OperationsPanel({ workspace }: { workspace: string }) {
     setError("");
     try {
       const entries = await Promise.all(resources.map(async resource => {
-        const response = await fetch(`/api/v1/operations/${resource}`);
+        const response = await fetch(`/v1/operations/${resource}`);
         if (!response.ok) throw new Error(`לא ניתן לטעון ${labels[resource]}`);
         return [resource, await response.json()] as const;
       }));
@@ -152,7 +152,7 @@ export default function OperationsPanel({ workspace }: { workspace: string }) {
           payload[field.key] = new Date(String(payload[field.key])).toISOString();
         }
       }
-      const url = editing ? `/api/v1/operations/${selected}/${editing.id}` : `/api/v1/operations/${selected}`;
+      const url = editing ? `/v1/operations/${selected}/${editing.id}` : `/v1/operations/${selected}`;
       const response = await fetch(url, {
         method: editing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
@@ -171,7 +171,7 @@ export default function OperationsPanel({ workspace }: { workspace: string }) {
     if (!window.confirm("למחוק את הרשומה?")) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      const response = await fetch(`/api/v1/operations/${selected}/${row.id}`, { method: "DELETE" });
+      const response = await fetch(`/v1/operations/${selected}/${row.id}`, { method: "DELETE" });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result?.detail?.message ?? "מחיקת הרשומה נכשלה");
       setNotice("הרשומה נמחקה"); await load();
