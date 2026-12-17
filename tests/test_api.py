@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 
+import alpha_engine.main as alpha_main
 from alpha_engine.main import app
 
 client = TestClient(app)
@@ -27,3 +28,13 @@ def test_transcription_rejects_empty_upload():
     )
     assert response.status_code == 400
     assert response.json()["detail"]["code"] == "empty_audio"
+
+
+def test_transcription_rejects_oversized_upload(monkeypatch):
+    monkeypatch.setattr(alpha_main, "MAX_AUDIO_UPLOAD_BYTES", 8)
+    response = client.post(
+        "/v1/audio/transcriptions",
+        files={"file": ("large.wav", b"x" * 9, "audio/wav")},
+    )
+    assert response.status_code == 413
+    assert response.json()["detail"]["code"] == "audio_too_large"
