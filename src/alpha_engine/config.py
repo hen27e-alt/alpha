@@ -13,6 +13,8 @@ class Settings:
     app_name: str = "ALPHA"
     environment: str = os.getenv("ALPHA_ENV", "development").strip().lower()
     log_level: str = os.getenv("ALPHA_LOG_LEVEL", "INFO").strip().upper()
+    host: str = os.getenv("ALPHA_HOST", "127.0.0.1")
+    port: int = int(os.getenv("ALPHA_PORT", "8101"))
     openai_api_key: str = os.getenv("OPENAI_API_KEY", "")
     api_token: str = os.getenv("ALPHA_API_TOKEN", "").strip()
     max_upload_bytes: int = int(os.getenv("ALPHA_MAX_UPLOAD_BYTES", str(25 * 1024 * 1024)))
