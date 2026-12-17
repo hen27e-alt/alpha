@@ -8,7 +8,7 @@ import {
   CalendarDays, Check, ChevronLeft, CircleHelp, Clock3, Command,
   FileAudio, FolderKanban, Headphones, LayoutDashboard, Mic2,
   Music2, RadioTower, Settings2, ShieldCheck, Sparkles, Users2,
-  Volume2, WandSparkles, Waves, Workflow, RefreshCw
+  Volume2, WandSparkles, Waves, Workflow, RefreshCw, LogOut
 } from "lucide-react";
 
 type Health = { status: string; service: string; version: string };
@@ -91,6 +91,29 @@ export default function App() {
     return () => { alive = false; };
   }, []);
 
+  const signOut = async () => {
+    try {
+      const response = await fetch("/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error("logout");
+      const statusResponse = await fetch("/auth/status");
+      if (!statusResponse.ok) throw new Error("auth_status");
+      const status = await statusResponse.json();
+      setAccessToken("");
+      setAuthError(status.auth_required ? "התנתקת בהצלחה. אפשר להתחבר מחדש." : "");
+      if (status.auth_required) {
+        setAuthState("required");
+        setApiState("offline");
+        setHealth(null);
+        setCapabilities({});
+      } else {
+        await loadDashboard();
+        setAuthState("ready");
+      }
+    } catch {
+      setAuthError("לא ניתן להשלים את ההתנתקות. נסה שוב.");
+    }
+  };
+
   const signIn = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setAuthError("");
@@ -155,7 +178,7 @@ export default function App() {
         </nav>
         <div className="sidebar-bottom">
           <button className="support-link" type="button" onClick={() => setActive("settings")}><CircleHelp size={16}/><span>הגדרות, חיבורים ותיעוד</span></button>
-          <div className="user-card"><div className="user-avatar">H</div><div className="user-meta"><strong>מנהל מערכת</strong><span>בעל הרשאות מלאות</span></div><Settings2 size={16}/></div>
+          <div className="user-card"><div className="user-avatar">A</div><div className="user-meta"><strong>סביבת ALPHA</strong><span>חיבור מאובטח</span></div><button className="user-logout" type="button" onClick={() => void signOut()} aria-label="התנתקות" title="התנתקות"><LogOut size={16}/></button></div>
         </div>
       </aside>
 
