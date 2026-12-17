@@ -185,7 +185,7 @@ export default function App() {
       <main className="main-area">
         <header className="topbar">
           <div className="breadcrumbs"><span>ALPHA</span><span className="crumb-sep">/</span><strong>{active === "overview" ? "מרכז שליטה" : activeModule?.title}</strong></div>
-          <div className="top-actions"><div className={`system-status ${apiState}`}><span className="status-pulse"/>{apiState === "online" ? "השרת מחובר" : apiState === "offline" ? "השרת לא מחובר" : "בודק חיבור"}</div><button className="icon-button" type="button" aria-label="רענון מצב המערכת" title="רענון מצב המערכת" onClick={() => { void loadDashboard().catch(() => setApiState("offline")); }}><RefreshCw size={16}/></button><button className="icon-button" type="button" aria-label="הגדרות ועזרה" title="הגדרות ועזרה" onClick={() => setActive("settings")}><CircleHelp size={17}/></button></div>
+          <div className="top-actions"><div className={`system-status ${apiState}`}><span className="status-pulse"/>{apiState === "online" ? "השרת מחובר" : apiState === "offline" ? "השרת לא מחובר" : "בודק חיבור"}</div><button className="icon-button" type="button" aria-label="רענון מצב המערכת" title="רענון מצב המערכת" onClick={() => { void loadDashboard().catch(() => setApiState("offline")); }}><RefreshCw size={16}/></button><button className="icon-button" type="button" aria-label="הגדרות ועזרה" title="הגדרות ועזרה" onClick={() => setActive("settings")}><CircleHelp size={17}/></button><button className="icon-button" type="button" aria-label="התנתקות" title="התנתקות" onClick={() => void signOut()}><LogOut size={16}/></button></div>
         </header>
 
         <div className="content">
