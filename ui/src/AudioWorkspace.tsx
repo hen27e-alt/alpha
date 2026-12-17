@@ -85,6 +85,15 @@ export default function AudioWorkspace({ workspace }: Props) {
     finally { setBusy(false); }
   };
 
+  const copyTranscript = async () => {
+    try {
+      await navigator.clipboard.writeText(transcript);
+      setNotice("התמלול הועתק ללוח");
+    } catch {
+      setError("לא ניתן להעתיק אוטומטית. סמן את הטקסט והעתק אותו ידנית.");
+    }
+  };
+
   const transcribe = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!file) return;
@@ -116,9 +125,9 @@ export default function AudioWorkspace({ workspace }: Props) {
       {audioUrl && <div className="audio-result"><div className="audio-result-head"><Play size={16}/><strong>תוצר הקריינות</strong><a href={audioUrl} download={capability?.provider === "piper" ? "alpha-hebrew.wav" : "alpha-voice.mp3"}><Download size={15}/> הורדה</a></div><audio controls src={audioUrl}/></div>}
     </form> : <form className="audio-tool-card" onSubmit={transcribe}>
       <div className="audio-tool-heading"><div className="module-icon"><FileAudio size={19}/></div><div><span className="section-kicker">SPEECH TO TEXT</span><h2>תמלול הקלטה</h2><p>העלה קובץ אודיו וקבל תמלול טקסטואלי.</p></div></div>
-      <label className="upload-zone"><Upload size={23}/><strong>{file ? file.name : "בחר קובץ אודיו מהמחשב"}</strong><span>{file ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` : "MP3, WAV, M4A ועוד · עד 100MB"}</span><input type="file" accept="audio/*" onChange={event => setFile(event.target.files?.[0] ?? null)}/></label>
+      <label className="upload-zone"><Upload size={23}/><strong>{file ? file.name : "בחר קובץ אודיו מהמחשב"}</strong><span>{file ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` : "MP3, WAV, M4A ועוד · בהתאם למגבלת ההעלאה בשרת"}</span><input type="file" accept="audio/*" onChange={event => { setFile(event.target.files?.[0] ?? null); setTranscript(""); setError(""); setNotice(""); }}/></label>
       <div className="audio-form-footer"><label className="audio-label voice-label">שפת התמלול<select value={language} onChange={event => setLanguage(event.target.value)}><option value="he">עברית</option><option value="en">אנגלית</option><option value="auto">זיהוי אוטומטי</option></select></label><div className="ops-actions"><button className="ops-secondary" type="button" onClick={() => void saveAsset()} disabled={assetBusy || !file}><Archive size={15}/> שמירה בספרייה</button><button className="ops-primary" type="submit" disabled={busy || !file || !capability?.available}>{busy ? <LoaderCircle className="spin" size={16}/> : <Sparkles size={16}/>} התחל תמלול</button></div></div>
-      {transcript && <div className="transcript-result"><div className="audio-result-head"><strong>תמלול שהתקבל</strong><button type="button" onClick={() => void navigator.clipboard.writeText(transcript)}>העתקת טקסט</button></div><textarea readOnly value={transcript}/></div>}
+      {transcript && <div className="transcript-result"><div className="audio-result-head"><strong>תמלול שהתקבל</strong><button type="button" onClick={() => void copyTranscript()}>העתקת טקסט</button></div><textarea readOnly value={transcript}/></div>}
     </form>}
     {workspace === "transcription" && <section className="audio-tool-card asset-library"><div className="audio-tool-heading"><div className="module-icon"><Archive size={19}/></div><div><span className="section-kicker">MEDIA LIBRARY</span><h2>ספריית חומרי הגלם</h2><p>קבצי אודיו ווידאו שנשמרו מקומית ב־ALPHA.</p></div></div>{assets.length === 0 ? <div className="ops-empty">הספרייה עדיין ריקה. בחר קובץ ושמור אותו כאן.</div> : <div className="asset-list">{assets.map(asset => <div className="asset-row" key={asset.id}><div><strong>{asset.filename}</strong><span>{(asset.size_bytes / (1024 * 1024)).toFixed(1)} MB · {new Date(asset.created_at).toLocaleString("he-IL")}</span></div><div className="ops-row-actions"><a className="ops-icon-btn" href={`/v1/assets/${asset.id}/download`} download aria-label="הורדה"><Download size={15}/></a><button className="ops-icon-btn danger" type="button" disabled={assetBusy} onClick={() => void removeAsset(asset.id)} aria-label="מחיקה"><Trash2 size={15}/></button></div></div>)}</div>}</section>}\n    {error && <div className="ops-alert error" role="alert">{error}</div>}
     {notice && <div className="ops-alert success" role="status">{notice}</div>}

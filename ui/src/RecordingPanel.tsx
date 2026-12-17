@@ -6,6 +6,12 @@ type Session = { id: number; title: string; project_id: number | null; studio_id
 type Take = { id: number; session_id: number; take_number: number; asset_id: string | null; status: string; notes: string | null };
 type Asset = { id: string; filename: string };
 
+async function fetchJson<T>(url: string, message: string): Promise<T> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(message);
+  return response.json() as Promise<T>;
+}
+
 export default function RecordingPanel() {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [projects, setProjects] = useState<{id:number;name:string}[]>([]);
@@ -28,11 +34,11 @@ export default function RecordingPanel() {
     setBusy(true); setError("");
     try {
       const [s,p,st,team,a] = await Promise.all([
-        fetch("/v1/recording-sessions").then(r => {if(!r.ok) throw new Error("טעינת סשנים נכשלה"); return r.json();}),
-        fetch("/v1/operations/projects").then(r => r.json()),
-        fetch("/v1/operations/studios").then(r => r.json()),
-        fetch("/v1/operations/staff").then(r => r.json()),
-        fetch("/v1/assets").then(r => r.json())
+        fetchJson<Session[]>("/v1/recording-sessions", "טעינת סשני ההקלטה נכשלה"),
+        fetchJson<{id:number;name:string}[]>("/v1/operations/projects", "טעינת הפרויקטים נכשלה"),
+        fetchJson<{id:number;name:string}[]>("/v1/operations/studios", "טעינת האולפנים נכשלה"),
+        fetchJson<{id:number;full_name:string}[]>("/v1/operations/staff", "טעינת אנשי הצוות נכשלה"),
+        fetchJson<Asset[]>("/v1/assets", "טעינת ספריית המדיה נכשלה")
       ]);
       setSessions(s); setProjects(p); setStudios(st); setStaff(team); setAssets(a);
     } catch(e) { setError(e instanceof Error ? e.message : "שגיאה בטעינה"); }
@@ -117,8 +123,8 @@ export default function RecordingPanel() {
       <div className="ops-form-actions"><button className="ops-primary" type="submit" disabled={busy}><Plus size={15}/> יצירת סשן</button></div>
     </form>
     <div className="ops-list-head"><div><span className="section-kicker">SESSION REGISTER</span><h2>סשנים קיימים</h2></div><span className="ops-count">{sessions.length} סשנים</span></div>
-    {sessions.length === 0 ? <div className="ops-empty">עדיין לא נפתחו סשני הקלטה.</div> : <div className="ops-table-wrap"><table className="ops-table"><thead><tr><th>סשן</th><th>סטטוס</th><th>טייקים</th><th>פעולות</th></tr></thead><tbody>
-      {sessions.map(s=><tr key={s.id}><td>{s.title}</td><td>{s.status}</td><td>{s.take_count}</td><td><div className="ops-row-actions"><button className="ops-secondary" onClick={()=>void loadTakes(s.id)}>פתיחה</button><button className="ops-icon-btn danger" aria-label="מחיקת סשן" onClick={()=>void removeSession(s.id)}><Trash2 size={15}/></button></div></td></tr>)}
+    {sessions.length === 0 ? <div className="ops-empty">{busy ? "טוען סשני הקלטה..." : "עדיין לא נפתחו סשני הקלטה."}</div> : <div className="ops-table-wrap"><table className="ops-table"><thead><tr><th>סשן</th><th>סטטוס</th><th>טייקים</th><th>פעולות</th></tr></thead><tbody>
+      {sessions.map(s=><tr key={s.id}><td>{s.title}</td><td>{s.status}</td><td>{s.take_count}</td><td><div className="ops-row-actions"><button className="ops-secondary" type="button" onClick={()=>void loadTakes(s.id)} disabled={busy}>פתיחה</button><button className="ops-icon-btn danger" type="button" aria-label="מחיקת סשן" onClick={()=>void removeSession(s.id)} disabled={busy}><Trash2 size={15}/></button></div></td></tr>)}
     </tbody></table></div>}
     {selected !== null && <div className="ops-form">
       <div className="ops-form-head"><strong>טייקים — {sessions.find(s=>s.id===selected)?.title ?? ""}</strong><span className="ops-count">{takes.length} טייקים</span></div>
@@ -130,7 +136,7 @@ export default function RecordingPanel() {
         <div className="ops-form-actions"><button className="ops-primary" type="submit" disabled={busy}><Plus size={15}/> הוספת טייק</button></div>
       </form>
       {takes.length===0 ? <div className="ops-empty">אין עדיין טייקים בסשן הזה.</div> : <div className="ops-table-wrap"><table className="ops-table"><thead><tr><th>מספר</th><th>סטטוס</th><th>קובץ</th><th>הערות</th><th>פעולות</th></tr></thead><tbody>
-        {takes.map(t=><tr key={t.id}><td>#{t.take_number}</td><td>{t.status}</td><td>{assets.find(a=>a.id===t.asset_id)?.filename ?? "—"}</td><td>{t.notes ?? "—"}</td><td><button className="ops-icon-btn" title="אישור טייק" onClick={()=>void approveTake(t)} disabled={busy || t.status==="approved"}><Check size={16}/></button></td></tr>)}
+        {takes.map(t=><tr key={t.id}><td>#{t.take_number}</td><td>{t.status}</td><td>{assets.find(a=>a.id===t.asset_id)?.filename ?? "—"}</td><td>{t.notes ?? "—"}</td><td><button className="ops-icon-btn" type="button" title="אישור טייק" aria-label={`אישור טייק ${t.take_number}`} onClick={()=>void approveTake(t)} disabled={busy || t.status==="approved"}><Check size={16}/></button></td></tr>)}
       </tbody></table></div>}
     </div>}
   </section>;
