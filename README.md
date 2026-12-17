@@ -39,6 +39,14 @@ npm run dev
 
 Open http://127.0.0.1:5173. Vite proxies the dashboard API requests to the local service at 127.0.0.1:8101.
 
+## API security
+
+- `/health` remains public for process monitoring.
+- Every `/v1/*` API route (speech, transcription, assets, operations and recording) requires `Authorization: Bearer <ALPHA_API_TOKEN>` when a token is configured.
+- In `ALPHA_ENV=production`, a missing token fails closed with HTTP 503. Set a long random `ALPHA_API_TOKEN` in the deployment secret manager before exposing the service.
+- Local development may leave the token empty. Do not expose an unauthenticated development instance to a public network.
+- Audio transcription uploads default to a 25 MiB limit (`ALPHA_MAX_UPLOAD_BYTES`); media-library uploads have their own 100 MiB bounded streaming limit.
+
 ## API
 
 - GET /health — service health.
