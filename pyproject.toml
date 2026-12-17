@@ -22,6 +22,12 @@ dev = [
   "pytest>=8.0,<9.0",
   "httpx>=0.27,<1.0",
 ]
+local-audio = [
+  "faster-whisper>=1.1,<2.0",
+]
+piper = [
+  "piper-tts>=1.2,<2.0",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

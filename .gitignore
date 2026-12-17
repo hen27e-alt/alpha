@@ -10,3 +10,14 @@ htmlcov/
 dist/
 build/
 *.egg-info/
+
+# Node / Vite UI
+node_modules/
+ui/node_modules/
+
+# Local databases, model weights, and generated media
+data/
+models/
+artifacts/
+recordings/
+exports/
