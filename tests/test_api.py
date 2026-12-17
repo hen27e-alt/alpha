@@ -89,3 +89,56 @@ def test_local_capability_requires_both_runtime_and_model_path(tmp_path, monkeyp
     assert response.status_code == 200
     assert response.json()["capabilities"]["audio.transcription"]["available"] is False
     assert response.json()["capabilities"]["audio.transcription"]["status"] == "not_configured"
+
+
+
+def test_production_api_fails_closed_without_token(monkeypatch):
+    from types import SimpleNamespace
+    from alpha_engine import main
+
+    monkeypatch.setattr(main, "settings", SimpleNamespace(api_token="", environment="production"))
+    response = client.get("/v1/capabilities")
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "api_auth_not_configured"
+
+
+def test_bearer_token_protects_all_api_routers_but_not_health(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from alpha_engine import main
+
+    monkeypatch.setattr(main, "settings", SimpleNamespace(api_token="test-secret", environment="production"))
+    monkeypatch.setenv("ALPHA_DATABASE_PATH", str(tmp_path / "alpha.db"))
+
+    assert client.get("/health").status_code == 200
+    assert client.get("/v1/capabilities").status_code == 401
+    assert client.get("/v1/operations/departments").status_code == 401
+    assert client.get("/v1/operations/departments", headers={"Authorization": "Bearer wrong"}).status_code == 401
+    authorized = client.get("/v1/operations/departments", headers={"Authorization": "Bearer test-secret"})
+    assert authorized.status_code == 200
+
+
+def test_transcription_rejects_non_audio_upload():
+    response = client.post(
+        "/v1/audio/transcriptions",
+        files={"file": ("notes.txt", b"not audio", "text/plain")},
+    )
+    assert response.status_code == 415
+    assert response.json()["detail"]["code"] == "unsupported_media_type"
+
+
+def test_transcription_enforces_configured_upload_limit(monkeypatch):
+    from types import SimpleNamespace
+    from alpha_engine import main
+
+    monkeypatch.setattr(main, "settings", SimpleNamespace(
+        api_token="",
+        environment="development",
+        max_upload_bytes=8,
+        default_language="he",
+    ))
+    response = client.post(
+        "/v1/audio/transcriptions",
+        files={"file": ("sample.wav", b"x" * 9, "audio/wav")},
+    )
+    assert response.status_code == 413
+    assert response.json()["detail"]["code"] == "audio_too_large"
