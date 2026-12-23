@@ -78,10 +78,6 @@ class SessionRequest(BaseModel):
     token: str = Field(min_length=1, max_length=512)
 
 
-class SessionRequest(BaseModel):
-    token: str = Field(min_length=1, max_length=512)
-
-
 @app.get("/auth/status")
 def auth_status(alpha_session: str | None = Cookie(default=None)) -> dict:
     expected = getattr(settings, "api_token", "")
