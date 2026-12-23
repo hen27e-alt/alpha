@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import OperationsPanel from "./OperationsPanel";
 import AudioWorkspace from "./AudioWorkspace";
+import AudioProcessingWorkspace from "./AudioProcessingWorkspace";
+import ScriptWorkspace from "./ScriptWorkspace";
+import HardwarePanel from "./HardwarePanel";
 import RecordingPanel from "./RecordingPanel";
 import {
   Activity, AudioLines, AudioWaveform, BookOpen, Boxes,
@@ -201,6 +204,8 @@ export default function App() {
               <div className="status-card"><div className="card-top"><span>תמלול דיבור</span><FileAudio size={17}/></div><div className="status-value">{transcription?.available ? "מוגדר" : "לא מוגדר"}</div><div className="status-foot">{transcription?.provider ?? "מנוע תמלול טרם חובר"}</div></div>
               <div className="status-card"><div className="card-top"><span>יצירת דיבור</span><Volume2 size={17}/></div><div className="status-value">{speech?.available ? "מוגדר" : "לא מוגדר"}</div><div className="status-foot">{speech?.provider ?? "מנוע קריינות טרם חובר"}</div></div>
               <div className="status-card"><div className="card-top"><span>ממשק שפה</span><BookOpen size={17}/></div><div className="status-value">עברית · RTL</div><div className="status-foot">ממשק ראשי בעברית</div></div>
+              <div className="status-card" style={{ cursor: "pointer" }} onClick={() => setActive("audio")}><div className="card-top"><span>עיבוד אודיו</span><AudioWaveform size={17}/></div><div className="status-value">{capabilities["audio.processing"]?.available ? "זמין" : "FFmpeg"}</div><div className="status-foot">ניקוי · נרמול · המרה</div></div>
+              <div className="status-card" style={{ cursor: "pointer" }} onClick={() => setActive("voice")}><div className="card-top"><span>כתיבת תסריטים</span><Sparkles size={17}/></div><div className="status-value">{capabilities["script.generation"]?.available !== false ? "AI Writer" : "לא זמין"}</div><div className="status-foot">קריינות · פודקאסט · רדיו</div></div>
             </section>
 
             <div className="section-heading modules-heading"><div><div className="section-kicker">PRODUCTION WORKSPACES</div><h2>סביבות העבודה</h2></div><span className="muted-count">11 סביבות עבודה</span></div>
@@ -210,7 +215,11 @@ export default function App() {
             <footer className="footer-note"><span className="footer-mark"><AudioLines size={15}/></span><span>ALPHA is an independent production system. NEXUS connects through a versioned API.</span><span className="build-label">FOUNDATION BUILD</span></footer>
           </> : <section className="module-view">
             <div className="module-view-head"><div className="module-icon large">{ActiveIcon && <ActiveIcon size={24}/>}</div><div><div className="section-kicker">ALPHA WORKSPACE</div><h1>{activeModule?.title}</h1><p>{activeModule?.subtitle}</p></div></div>
-            {["voice", "transcription"].includes(active) ? <AudioWorkspace workspace={active as "voice" | "transcription"} /> : ["departments", "studios", "schedule", "projects"].includes(active) ? <><OperationsPanel workspace={active} />{active === "projects" && <RecordingPanel />}</> : <>
+            {["voice", "transcription"].includes(active) ? <AudioWorkspace workspace={active as "voice" | "transcription"} /> :
+             active === "audio" ? <AudioProcessingWorkspace /> :
+             ["podcast", "radio", "music"].includes(active) ? <ScriptWorkspace /> :
+             active === "settings" ? <HardwarePanel /> :
+             ["departments", "studios", "schedule", "projects"].includes(active) ? <><OperationsPanel workspace={active} />{active === "projects" && <RecordingPanel />}</> : <>
               <div className="workspace-banner"><div className="banner-icon"><WandSparkles size={22}/></div><div><strong>סביבת העבודה בתהליך חיבור למנועים</strong><span>הרכיבים מוצגים כמפת יכולות. פעולות יופעלו רק לאחר חיבור מנוע ובדיקת תקינות.</span></div><span className="planned-tag">בפיתוח</span></div>
               <div className="section-heading"><div><div className="section-kicker">WORKSPACE COMPONENTS</div><h2>רכיבי הסביבה</h2></div></div>
               <div className="feature-list">{activeModule?.items.map((item, i) => <div className="feature-row" key={item}><div className="feature-number">{String(i + 1).padStart(2, "0")}</div><span>{item}</span><span className="feature-state">בתכנון</span></div>)}</div>
