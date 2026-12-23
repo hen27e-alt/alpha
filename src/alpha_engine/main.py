@@ -1,5 +1,6 @@
 """ALPHA HTTP API with protected production endpoints and local-first audio providers."""
 
+import asyncio
 import secrets
 
 from fastapi import Cookie, Depends, FastAPI, File, Form, HTTPException, UploadFile
@@ -398,6 +399,52 @@ def system_hardware() -> dict:
         return {"hardware": detect(), "engines": engine_status()}
     except Exception as exc:
         return {"error": str(exc)}
+
+
+# ---------------------------------------------------------------------------
+# STORY DAY — full production pipeline
+# ---------------------------------------------------------------------------
+
+class StoryDayRequest(BaseModel):
+    premise: str = Field(description="רעיון הסיפור")
+    genre: str = Field(default="drama", description="drama | comedy | horror | documentary | kids")
+    duration_minutes: int = Field(default=5, ge=1, le=30)
+    voice: str | None = Field(default=None)
+    language: str = Field(default="he")
+    subtitle_format: str | None = Field(default=None, description="srt | vtt | None")
+
+
+@app.post("/v1/story/produce", dependencies=[Depends(require_api_access)])
+async def produce_story_endpoint(req: StoryDayRequest) -> Response:
+    """Full STORY DAY pipeline: write script → TTS → silence removal → normalize → subtitles."""
+    try:
+        from alpha_engine.story_day import produce_story, StoryDayError
+        result: dict = await asyncio.get_event_loop().run_in_executor(
+            None,
+            lambda: produce_story(
+                premise=req.premise,
+                genre=req.genre,
+                duration_minutes=req.duration_minutes,
+                voice=req.voice,
+                language=req.language,
+                subtitle_format=req.subtitle_format,
+            ),
+        )
+        audio: bytes = result["audio"]
+        headers: dict[str, str] = {}
+        if result.get("subtitles"):
+            import base64
+            headers["X-Subtitles-B64"] = base64.b64encode(result["subtitles"].encode()).decode()
+            headers["X-Subtitle-Format"] = req.subtitle_format or "srt"
+        headers["X-Script-Title"] = result.get("metadata", {}).get("title", "story")
+        return Response(content=audio, media_type="audio/mpeg", headers=headers)
+    except Exception as exc:
+        code = "story_day_failed"
+        if "ffmpeg" in str(exc).lower():
+            code = "ffmpeg_unavailable"
+        elif "openai" in str(exc).lower() or "api_key" in str(exc).lower():
+            code = "openai_unavailable"
+        raise HTTPException(status_code=503, detail={"code": code, "message": str(exc)})
 
 
 # Serve the production-built React application from the same origin as the API.
