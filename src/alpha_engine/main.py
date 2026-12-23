@@ -65,7 +65,8 @@ app = FastAPI(
 )
 app.include_router(operations_router, dependencies=[Depends(require_api_access)])
 app.include_router(assets_router, dependencies=[Depends(require_api_access)])
-app.include_router(recording_router, dependencies=[Depends(require_api_access)])\napp.include_router(jobs_router, dependencies=[Depends(require_api_access)])
+app.include_router(recording_router, dependencies=[Depends(require_api_access)])
+app.include_router(jobs_router, dependencies=[Depends(require_api_access)])
 
 
 class SpeechRequest(BaseModel):
