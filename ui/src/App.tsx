@@ -6,12 +6,14 @@ import AudioProcessingWorkspace from "./AudioProcessingWorkspace";
 import ScriptWorkspace from "./ScriptWorkspace";
 import HardwarePanel from "./HardwarePanel";
 import StoryDayWorkspace from "./StoryDayWorkspace";
+import AudioAnalysisWorkspace from "./AudioAnalysisWorkspace";
+import AudioEffectsWorkspace from "./AudioEffectsWorkspace";
 import RecordingPanel from "./RecordingPanel";
 import {
-  Activity, AudioLines, AudioWaveform, BookOpen, Boxes,
+  Activity, AudioLines, AudioWaveform, BarChart3, BookOpen, Boxes,
   CalendarDays, Check, ChevronLeft, CircleHelp, Clock3, Command,
   FileAudio, FolderKanban, Headphones, LayoutDashboard, Mic2,
-  Music2, RadioTower, Settings2, ShieldCheck, Sparkles, Users2,
+  Music2, RadioTower, Settings2, ShieldCheck, Sliders, Sparkles, Users2,
   Volume2, WandSparkles, Waves, Workflow, RefreshCw, LogOut
 } from "lucide-react";
 
@@ -23,7 +25,9 @@ const nav = [
   { id: "overview", label: "מרכז שליטה", icon: LayoutDashboard, group: "ראשי" },
   { id: "voice", label: "אולפן קריינות ודיבוב", icon: Mic2, group: "יצירה" },
   { id: "audio", label: "מעבדת סאונד", icon: AudioWaveform, group: "יצירה" },
+  { id: "effects", label: "אפקטים ואיקוליזציה", icon: Sliders, group: "יצירה" },
   { id: "transcription", label: "תמלול וכתוביות", icon: FileAudio, group: "יצירה" },
+  { id: "analysis", label: "ניתוח אודיו", icon: BarChart3, group: "יצירה" },
   { id: "storyDay", label: "STORY DAY", icon: WandSparkles, group: "יצירה" },
   { id: "music", label: "מוזיקה וסאונד", icon: Music2, group: "יצירה" },
   { id: "radio", label: "רדיו ושידורים", icon: RadioTower, group: "הפקה" },
@@ -219,6 +223,8 @@ export default function App() {
             <div className="module-view-head"><div className="module-icon large">{ActiveIcon && <ActiveIcon size={24}/>}</div><div><div className="section-kicker">ALPHA WORKSPACE</div><h1>{activeModule?.title}</h1><p>{activeModule?.subtitle}</p></div></div>
             {["voice", "transcription"].includes(active) ? <AudioWorkspace workspace={active as "voice" | "transcription"} /> :
              active === "audio" ? <AudioProcessingWorkspace /> :
+             active === "effects" ? <AudioEffectsWorkspace /> :
+             active === "analysis" ? <AudioAnalysisWorkspace /> :
              active === "storyDay" ? <StoryDayWorkspace /> :
              ["podcast", "radio", "music"].includes(active) ? <ScriptWorkspace /> :
              active === "settings" ? <HardwarePanel /> :

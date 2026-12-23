@@ -84,6 +84,9 @@ def test_local_capability_requires_both_runtime_and_model_path(tmp_path, monkeyp
         openai_api_key="",
         transcription_model="gpt-4o-mini-transcribe",
         speech_model="gpt-4o-mini-tts",
+        huggingface_token="",
+        max_concurrent_openai_jobs=2,
+        openai_monthly_budget_usd=0.0,
     ))
     response = client.get("/v1/capabilities")
     assert response.status_code == 200

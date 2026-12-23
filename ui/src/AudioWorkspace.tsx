@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { FileAudio, LoaderCircle, Mic2, Play, Sparkles, Upload, Volume2, Download, Archive, Trash2, Users2, Captions } from "lucide-react";
+import WaveformPlayer from "./WaveformPlayer";
 
 type Props = { workspace: "voice" | "transcription" };
 type Capability = { available: boolean; provider?: string; model?: string; status?: string };
@@ -22,6 +23,8 @@ export default function AudioWorkspace({ workspace }: Props) {
   const [diarize, setDiarize] = useState(false);
   const [subtitleFormat, setSubtitleFormat] = useState<"srt" | "vtt" | "json" | "none">("none");
   const [subtitleUrl, setSubtitleUrl] = useState<string | null>(null);
+  const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
+  const [transcriptSegments, setTranscriptSegments] = useState<Array<{ start: number; end: number; text: string; speaker?: string }>>([]);
   const [speakers, setSpeakers] = useState<string[]>([]);
 
   const isVoice = workspace === "voice";
@@ -83,6 +86,7 @@ export default function AudioWorkspace({ workspace }: Props) {
         throw new Error(payload?.detail?.message ?? "יצירת הקריינות נכשלה");
       }
       const blob = await response.blob();
+      setAudioBlob(blob);
       setAudioUrl(URL.createObjectURL(blob));
       setNotice("הקריינות נוצרה בהצלחה");
     } catch (e) { setError(e instanceof Error ? e.message : "שגיאה ביצירת הקריינות"); }
@@ -111,6 +115,7 @@ export default function AudioWorkspace({ workspace }: Props) {
       if (!response.ok) throw new Error(payload?.detail?.message ?? "התמלול נכשל");
       const text = payload.text ?? "";
       setTranscript(text);
+      setTranscriptSegments(payload.segments ?? []);
       setNotice(`התמלול הושלם · ${payload.provider ?? payload.model ?? "ALPHA"}`);
 
       if (diarize && file) {
@@ -123,6 +128,7 @@ export default function AudioWorkspace({ workspace }: Props) {
             const dData = await dRes.json();
             const spkrs: string[] = [...new Set((dData.segments ?? []).map((s: { speaker?: string }) => s.speaker).filter(Boolean))] as string[];
             setSpeakers(spkrs);
+            setTranscriptSegments(dData.segments ?? []);
             if (spkrs.length > 0) {
               const lines = (dData.segments ?? []).map((s: { speaker?: string; text: string }) =>
                 s.speaker ? `${s.speaker}: ${s.text}` : s.text
@@ -161,7 +167,7 @@ export default function AudioWorkspace({ workspace }: Props) {
       <div className="audio-tool-heading"><div className="module-icon"><Mic2 size={19}/></div><div><span className="section-kicker">TEXT TO SPEECH</span><h2>יצירת קריינות</h2><p>הקלד טקסט בעברית או בשפה נתמכת והפק קובץ שמע.</p></div></div>
       <label className="audio-label">טקסט לקריינות<textarea value={text} onChange={event => setText(event.target.value)} maxLength={4000} required placeholder="כתוב כאן את הטקסט שברצונך להקריא..." /></label>
       <div className="audio-form-footer">{capability?.provider === "openai" && <label className="audio-label voice-label">מזהה קול (אופציונלי)<input value={voice} onChange={event => setVoice(event.target.value)} placeholder="השאר ריק לקול ברירת המחדל" /></label>}<span className="char-count">{text.length}/4000</span><button className="ops-primary" type="submit" disabled={busy || !text.trim() || !capability?.available}>{busy ? <LoaderCircle className="spin" size={16}/> : <Sparkles size={16}/>} הפק קריינות</button></div>
-      {audioUrl && <div className="audio-result"><div className="audio-result-head"><Play size={16}/><strong>תוצר הקריינות</strong><a href={audioUrl} download={capability?.provider === "piper" ? "alpha-hebrew.wav" : "alpha-voice.mp3"}><Download size={15}/> הורדה</a></div><audio controls src={audioUrl}/></div>}
+      {audioUrl && <div className="audio-result"><div className="audio-result-head"><Play size={16}/><strong>תוצר הקריינות</strong><a href={audioUrl} download={capability?.provider === "piper" ? "alpha-hebrew.wav" : "alpha-voice.mp3"}><Download size={15}/> הורדה</a></div><WaveformPlayer audioBlob={audioBlob} /></div>}
     </form> : <form className="audio-tool-card" onSubmit={transcribe}>
       <div className="audio-tool-heading"><div className="module-icon"><FileAudio size={19}/></div><div><span className="section-kicker">SPEECH TO TEXT</span><h2>תמלול הקלטה</h2><p>העלה קובץ אודיו וקבל תמלול טקסטואלי.</p></div></div>
       <label className="upload-zone"><Upload size={23}/><strong>{file ? file.name : "בחר קובץ אודיו מהמחשב"}</strong><span>{file ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` : "MP3, WAV, M4A ועוד · בהתאם למגבלת ההעלאה בשרת"}</span><input type="file" accept="audio/*" onChange={event => { setFile(event.target.files?.[0] ?? null); setTranscript(""); setError(""); setNotice(""); }}/></label>
@@ -181,6 +187,9 @@ export default function AudioWorkspace({ workspace }: Props) {
           </select>
         </label>
       </div>
+      {file && transcript && transcriptSegments.length > 0 && (
+        <WaveformPlayer audioUrl={URL.createObjectURL(file)} segments={transcriptSegments} />
+      )}
       {transcript && <div className="transcript-result"><div className="audio-result-head"><strong>תמלול שהתקבל</strong>{speakers.length > 0 && <span style={{ fontSize: 11, opacity: 0.6 }}>{speakers.length} דוברים זוהו</span>}<button type="button" onClick={() => void copyTranscript()}>העתקת טקסט</button></div><textarea readOnly value={transcript}/></div>}
       {subtitleUrl && subtitleFormat !== "none" && <div className="audio-result" style={{ marginTop: 8 }}><div className="audio-result-head"><Captions size={15}/><strong>קובץ כתוביות ({subtitleFormat.toUpperCase()})</strong><a href={subtitleUrl} download={`subtitles.${subtitleFormat}`}><Download size={15}/> הורדה</a></div></div>}
     </form>}

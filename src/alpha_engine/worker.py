@@ -59,6 +59,31 @@ class WorkerConfig:
 _registry: dict[str, HandlerSpec] = {}
 _registry_lock = threading.Lock()
 
+# Global OpenAI rate-limit semaphore — shared across all workers.
+# Prevents accidental spend bursts when multiple jobs call OpenAI concurrently.
+def _build_openai_semaphore() -> threading.Semaphore:
+    from alpha_engine.config import settings
+    limit = max(1, settings.max_concurrent_openai_jobs)
+    return threading.Semaphore(limit)
+
+_openai_semaphore: threading.Semaphore | None = None
+_openai_sem_lock = threading.Lock()
+
+
+def acquire_openai_slot() -> None:
+    """Block until an OpenAI concurrency slot is available."""
+    global _openai_semaphore
+    with _openai_sem_lock:
+        if _openai_semaphore is None:
+            _openai_semaphore = _build_openai_semaphore()
+    _openai_semaphore.acquire()
+
+
+def release_openai_slot() -> None:
+    """Release an OpenAI concurrency slot."""
+    if _openai_semaphore is not None:
+        _openai_semaphore.release()
+
 
 def register(
     job_type: str,

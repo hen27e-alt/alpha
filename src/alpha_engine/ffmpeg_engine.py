@@ -268,5 +268,71 @@ def merge_audio_video(video: bytes, audio: bytes) -> bytes:
         return out_path.read_bytes()
 
 
+def equalize(
+    audio: bytes,
+    low_gain_db: float = 0.0,
+    mid_gain_db: float = 0.0,
+    high_gain_db: float = 0.0,
+) -> bytes:
+    """3-band equalizer: low (<250Hz), mid (250Hz–4kHz), high (>4kHz)."""
+    _require_ffmpeg()
+    with tempfile.TemporaryDirectory(prefix="alpha-eq-") as folder:
+        folder_path = Path(folder)
+        in_path = folder_path / "in.wav"
+        out_path = folder_path / "out.wav"
+        in_path.write_bytes(audio)
+        eq_filter = (
+            f"equalizer=f=100:width_type=o:width=2:g={low_gain_db},"
+            f"equalizer=f=1000:width_type=o:width=2:g={mid_gain_db},"
+            f"equalizer=f=8000:width_type=o:width=2:g={high_gain_db}"
+        )
+        _run([_FFMPEG, "-y", "-i", str(in_path), "-af", eq_filter, str(out_path)])
+        return out_path.read_bytes()
+
+
+def compress_dynamics(audio: bytes, threshold_db: float = -20.0, ratio: float = 4.0) -> bytes:
+    """Dynamic range compression via acompressor filter."""
+    _require_ffmpeg()
+    with tempfile.TemporaryDirectory(prefix="alpha-comp-") as folder:
+        folder_path = Path(folder)
+        in_path = folder_path / "in.wav"
+        out_path = folder_path / "out.wav"
+        in_path.write_bytes(audio)
+        af = (
+            f"acompressor=threshold={threshold_db}dB:ratio={ratio}:"
+            "attack=20:release=250:makeup=auto"
+        )
+        _run([_FFMPEG, "-y", "-i", str(in_path), "-af", af, str(out_path)])
+        return out_path.read_bytes()
+
+
+def add_reverb(audio: bytes, room_scale: float = 0.5, wet_level: float = 0.3) -> bytes:
+    """Convolution-free reverb simulation via aecho filter."""
+    _require_ffmpeg()
+    with tempfile.TemporaryDirectory(prefix="alpha-reverb-") as folder:
+        folder_path = Path(folder)
+        in_path = folder_path / "in.wav"
+        out_path = folder_path / "out.wav"
+        in_path.write_bytes(audio)
+        delay = int(50 + room_scale * 150)
+        decay = round(wet_level * 0.6, 2)
+        af = f"aecho=0.8:{1 - wet_level}:{delay}|{delay * 2}:{decay}|{decay * 0.5}"
+        _run([_FFMPEG, "-y", "-i", str(in_path), "-af", af, str(out_path)])
+        return out_path.read_bytes()
+
+
+def noise_gate(audio: bytes, threshold_db: float = -40.0) -> bytes:
+    """Gate: mute signal below threshold to remove background hiss."""
+    _require_ffmpeg()
+    with tempfile.TemporaryDirectory(prefix="alpha-gate-") as folder:
+        folder_path = Path(folder)
+        in_path = folder_path / "in.wav"
+        out_path = folder_path / "out.wav"
+        in_path.write_bytes(audio)
+        af = f"agate=threshold={threshold_db}dB:attack=10:release=100"
+        _run([_FFMPEG, "-y", "-i", str(in_path), "-af", af, str(out_path)])
+        return out_path.read_bytes()
+
+
 def is_available() -> bool:
     return bool(shutil.which("ffmpeg"))

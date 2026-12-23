@@ -174,3 +174,16 @@ input,select,textarea{max-width:100%}
 .hero-action.primary:hover{box-shadow:0 12px 28px rgba(16,185,129,.24)}
 @media(max-width:720px){.hero-actions{gap:7px;margin-top:17px}.hero-action{min-height:42px;padding:9px 10px;font-size:10px}}
 @media(max-width:420px){.hero-actions{display:grid;grid-template-columns:1fr 1fr}.hero-action:last-child{grid-column:1/-1}}
+
+/* ── WaveformPlayer ──────────────────────────────────────────────────────── */
+.waveform-player{display:flex;flex-direction:column;gap:10px;width:100%}
+.waveform-canvas{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);border-radius:10px;overflow:hidden;padding:10px 14px}
+.waveform-controls{display:flex;align-items:center;gap:12px}
+.waveform-time{font:500 12px Heebo,sans-serif;color:rgba(255,255,255,.45);letter-spacing:.03em;direction:ltr}
+.waveform-segments{display:flex;flex-direction:column;gap:4px;max-height:260px;overflow-y:auto}
+.waveform-segment{display:flex;align-items:flex-start;gap:9px;padding:7px 10px;border-radius:8px;cursor:pointer;border:1px solid transparent;transition:background .15s,border-color .15s}
+.waveform-segment:hover{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.08)}
+.waveform-segment.active{background:rgba(123,94,167,.12);border-color:rgba(123,94,167,.28)}
+.segment-speaker{flex:0 0 auto;font:700 10px Heebo,sans-serif;border:1px solid;border-radius:5px;padding:1px 7px;text-transform:uppercase;letter-spacing:.05em}
+.segment-time{flex:0 0 auto;font:500 11px monospace;color:rgba(255,255,255,.35);direction:ltr;padding-top:1px}
+.segment-text{font:400 13px Heebo,sans-serif;color:rgba(255,255,255,.8);line-height:1.5;flex:1}

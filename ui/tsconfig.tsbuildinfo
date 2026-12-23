@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/AudioAnalysisWorkspace.tsx","./src/AudioEffectsWorkspace.tsx","./src/AudioProcessingWorkspace.tsx","./src/AudioWorkspace.tsx","./src/HardwarePanel.tsx","./src/OperationsPanel.tsx","./src/RecordingPanel.tsx","./src/ScriptWorkspace.tsx","./src/StoryDayWorkspace.tsx","./src/WaveformPlayer.tsx","./src/main.tsx"],"version":"5.9.3"}

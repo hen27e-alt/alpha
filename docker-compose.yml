@@ -5,4 +5,41 @@ services:
       - "127.0.0.1:${ALPHA_PORT:-8101}:${ALPHA_PORT:-8101}"
     env_file:
       - .env
+    volumes:
+      - alpha_media:/app/media
+    networks:
+      - studio_net
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:${ALPHA_PORT:-8101}/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  nexus:
+    image: nexus-local
+    build:
+      context: ../nexus
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:7700:7700"
+    env_file:
+      - ../nexus/.env
+    environment:
+      ALPHA_BASE_URL: http://alpha:${ALPHA_PORT:-8101}
+    networks:
+      - studio_net
+    depends_on:
+      alpha:
+        condition: service_healthy
+    restart: unless-stopped
+    profiles:
+      - full
+
+volumes:
+  alpha_media:
+
+networks:
+  studio_net:
+    driver: bridge

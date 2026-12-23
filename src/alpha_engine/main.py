@@ -175,7 +175,27 @@ def capabilities() -> dict:
                 "model": settings.piper_model_path if speech_provider == "piper" else settings.speech_model,
                 "status": "ready" if speech_available else "not_configured",
             },
+            "audio.diarization": {
+                "available": True,
+                "quality": "neural" if settings.huggingface_token else "heuristic",
+                "status": "neural (pyannote)" if settings.huggingface_token else "heuristic (energy-based, low accuracy)",
+                "note": "" if settings.huggingface_token else "Set HUGGINGFACE_TOKEN for high-quality neural diarization",
+            },
+            "audio.processing": {
+                "available": True,
+                "provider": "ffmpeg",
+                "status": "ready",
+            },
+            "script.generation": {
+                "available": bool(settings.openai_api_key),
+                "provider": "openai",
+                "status": "ready" if settings.openai_api_key else "requires OPENAI_API_KEY",
+            },
             "language.text": {"available": False, "status": "planned"},
+        },
+        "cost_controls": {
+            "max_concurrent_openai_jobs": settings.max_concurrent_openai_jobs,
+            "monthly_budget_usd": settings.openai_monthly_budget_usd,
         },
     }
 
@@ -273,6 +293,52 @@ async def process_audio(
     return Response(
         content=audio, media_type="audio/mpeg",
         headers={"Content-Disposition": 'attachment; filename="processed.mp3"'},
+    )
+
+
+@app.post("/v1/audio/effects", dependencies=[Depends(require_api_access)])
+async def apply_effects(
+    file: UploadFile = File(...),
+    eq_low_db: float = Form(default=0.0),
+    eq_mid_db: float = Form(default=0.0),
+    eq_high_db: float = Form(default=0.0),
+    compress: bool = Form(default=False),
+    compress_threshold_db: float = Form(default=-20.0),
+    compress_ratio: float = Form(default=4.0),
+    reverb: bool = Form(default=False),
+    reverb_room: float = Form(default=0.5),
+    reverb_wet: float = Form(default=0.3),
+    gate: bool = Form(default=False),
+    gate_threshold_db: float = Form(default=-40.0),
+) -> Response:
+    """Apply EQ, compression, reverb and noise gate."""
+    max_upload_bytes = getattr(settings, "max_upload_bytes", 25 * 1024 * 1024)
+    content = await file.read(max_upload_bytes + 1)
+    if not content:
+        raise HTTPException(status_code=400, detail={"code": "empty_audio"})
+    try:
+        from alpha_engine.ffmpeg_engine import (
+            equalize, compress_dynamics, add_reverb, noise_gate, FFmpegUnavailable,
+        )
+    except ImportError:
+        raise HTTPException(status_code=503, detail={"code": "ffmpeg_unavailable"})
+    try:
+        audio = content
+        if any(abs(v) > 0.01 for v in [eq_low_db, eq_mid_db, eq_high_db]):
+            audio = equalize(audio, eq_low_db, eq_mid_db, eq_high_db)
+        if gate:
+            audio = noise_gate(audio, gate_threshold_db)
+        if compress:
+            audio = compress_dynamics(audio, compress_threshold_db, compress_ratio)
+        if reverb:
+            audio = add_reverb(audio, reverb_room, reverb_wet)
+    except FFmpegUnavailable as exc:
+        raise HTTPException(status_code=503, detail={"code": "ffmpeg_unavailable", "message": str(exc)})
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail={"code": "effects_failed", "message": str(exc)})
+    return Response(
+        content=audio, media_type="audio/wav",
+        headers={"Content-Disposition": 'attachment; filename="processed.wav"'},
     )
 
 
@@ -399,6 +465,21 @@ def system_hardware() -> dict:
         return {"hardware": detect(), "engines": engine_status()}
     except Exception as exc:
         return {"error": str(exc)}
+
+
+@app.post("/v1/audio/analyze", dependencies=[Depends(require_api_access)])
+async def analyze_audio(file: UploadFile = File(...)) -> dict:
+    """Analyze audio: BPM, key, loudness, spectral features."""
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail={"code": "empty_file", "message": "הקובץ ריק."})
+    try:
+        from alpha_engine.analysis_engine import analyze
+        result = analyze(content, filename=file.filename or "")
+        return {"analysis": result.to_dict()}
+    except Exception as exc:
+        logger.warning("audio analysis failed: %s", exc)
+        raise HTTPException(status_code=502, detail={"code": "analysis_failed", "message": str(exc)})
 
 
 # ---------------------------------------------------------------------------
