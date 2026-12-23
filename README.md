@@ -54,7 +54,7 @@ Open http://127.0.0.1:5173. Vite proxies dashboard and API requests to the local
 - POST /v1/audio/transcriptions — multipart audio upload.
 - POST /v1/audio/speech — text-to-speech MP3 (OpenAI) or WAV (Piper) response.\n- `/v1/assets` — local media asset library: upload, list, download and delete audio/video files (100 MB limit).
 - /v1/operations — CRUD for departments, staff, studios, equipment, bookings, projects and tasks.
-- `/v1/recording-sessions` — create/list/update/delete recording sessions, assign projects/studios/engineers, and manage ordered takes linked to media assets.
+- `/v1/recording-sessions` — create/list/update/delete recording sessions, assign projects/studios/engineers, and manage ordered takes linked to media assets.\n- `/v1/jobs` — persistent production job queue with idempotent enqueue, atomic claiming, progress, retries, cancellation and result history. See `docs/PRODUCTION_JOBS.md` for the current worker-runtime boundary.
 - The RTL UI includes live voice generation, audio transcription, a local media asset library, and operational management screens.
 
 ## Local speech engines
