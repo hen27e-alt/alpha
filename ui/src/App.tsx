@@ -9,12 +9,19 @@ import StoryDayWorkspace from "./StoryDayWorkspace";
 import AudioAnalysisWorkspace from "./AudioAnalysisWorkspace";
 import AudioEffectsWorkspace from "./AudioEffectsWorkspace";
 import RecordingPanel from "./RecordingPanel";
+import VoiceProfilesWorkspace from "./VoiceProfilesWorkspace";
+import AIDirectorWorkspace from "./AIDirectorWorkspace";
+import BroadcastWorkspace from "./BroadcastWorkspace";
+import EmotionWorkspace from "./EmotionWorkspace";
+import MusicComposerWorkspace from "./MusicComposerWorkspace";
+import VideoFactoryWorkspace from "./VideoFactoryWorkspace";
+import ClientPortal from "./ClientPortal";
 import {
   Activity, AudioLines, AudioWaveform, BarChart3, BookOpen, Boxes,
   CalendarDays, Check, ChevronLeft, CircleHelp, Clock3, Command,
   FileAudio, FolderKanban, Headphones, LayoutDashboard, Mic2,
   Music2, RadioTower, Settings2, ShieldCheck, Sliders, Sparkles, Users2,
-  Volume2, WandSparkles, Waves, Workflow, RefreshCw, LogOut
+  Heart, Film, UserCircle, Volume2, WandSparkles, Waves, Workflow, RefreshCw, LogOut
 } from "lucide-react";
 
 type Health = { status: string; service: string; version: string };
@@ -36,6 +43,13 @@ const nav = [
   { id: "departments", label: "מחלקות וצוותים", icon: Users2, group: "ניהול" },
   { id: "studios", label: "אולפנים וציוד", icon: Boxes, group: "ניהול" },
   { id: "schedule", label: "יומן והזמנות", icon: CalendarDays, group: "ניהול" },
+  { id: "voiceProfiles", label: "פרופילי קול", icon: UserCircle, group: "יצירה" },
+  { id: "aiDirector", label: "AI Director", icon: Sparkles, group: "יצירה" },
+  { id: "broadcast", label: "שידור רדיו", icon: RadioTower, group: "הפקה" },
+  { id: "emotion", label: "ניתוח רגש", icon: Heart, group: "יצירה" },
+  { id: "musicComposer", label: "מלחין AI", icon: Music2, group: "יצירה" },
+  { id: "videoFactory", label: "מפעל וידאו", icon: Film, group: "הפקה" },
+  { id: "clientPortal", label: "פורטל לקוחות", icon: Users2, group: "ניהול" },
   { id: "settings", label: "הגדרות מערכת", icon: Settings2, group: "מערכת" }
 ];
 
@@ -228,6 +242,13 @@ export default function App() {
              active === "storyDay" ? <StoryDayWorkspace /> :
              ["podcast", "radio", "music"].includes(active) ? <ScriptWorkspace /> :
              active === "settings" ? <HardwarePanel /> :
+             active === "voiceProfiles" ? <VoiceProfilesWorkspace /> :
+             active === "aiDirector" ? <AIDirectorWorkspace /> :
+             active === "broadcast" ? <BroadcastWorkspace /> :
+             active === "emotion" ? <EmotionWorkspace /> :
+             active === "musicComposer" ? <MusicComposerWorkspace /> :
+             active === "videoFactory" ? <VideoFactoryWorkspace /> :
+             active === "clientPortal" ? <ClientPortal /> :
              ["departments", "studios", "schedule", "projects"].includes(active) ? <><OperationsPanel workspace={active} />{active === "projects" && <RecordingPanel />}</> : <>
               <div className="workspace-banner"><div className="banner-icon"><WandSparkles size={22}/></div><div><strong>סביבת העבודה בתהליך חיבור למנועים</strong><span>הרכיבים מוצגים כמפת יכולות. פעולות יופעלו רק לאחר חיבור מנוע ובדיקת תקינות.</span></div><span className="planned-tag">בפיתוח</span></div>
               <div className="section-heading"><div><div className="section-kicker">WORKSPACE COMPONENTS</div><h2>רכיבי הסביבה</h2></div></div>

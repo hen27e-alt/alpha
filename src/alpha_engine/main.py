@@ -532,3 +532,395 @@ async def produce_story_endpoint(req: StoryDayRequest) -> Response:
 _ui_dist = Path(__file__).resolve().parents[2] / "ui" / "dist"
 if _ui_dist.is_dir():
     app.mount("/", StaticFiles(directory=str(_ui_dist), html=True), name="alpha-studio")
+
+# ---------------------------------------------------------------------------
+# R-1: Voice Profiles
+# ---------------------------------------------------------------------------
+
+class VoiceProfileCreate(BaseModel):
+    name: str
+    language: str = "he"
+    gender: str = "neutral"
+    asset_id: str | None = None
+    description: str = ""
+
+
+class VoiceProfileSynthesize(BaseModel):
+    text: str
+    speed: float = 1.0
+
+
+@app.post("/v1/voices/profiles", dependencies=[Depends(require_api_access)])
+async def create_voice_profile(req: VoiceProfileCreate):
+    from alpha_engine.voice_cloning import create_profile
+    profile = create_profile(
+        name=req.name, language=req.language, gender=req.gender,
+        asset_id=req.asset_id, description=req.description,
+    )
+    return profile.to_dict()
+
+
+@app.get("/v1/voices/profiles", dependencies=[Depends(require_api_access)])
+async def list_voice_profiles(language: str | None = None):
+    from alpha_engine.voice_cloning import list_profiles
+    return [p.to_dict() for p in list_profiles(language=language)]
+
+
+@app.get("/v1/voices/profiles/{profile_id}", dependencies=[Depends(require_api_access)])
+async def get_voice_profile(profile_id: str):
+    from alpha_engine.voice_cloning import get_profile
+    try:
+        return get_profile(profile_id).to_dict()
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@app.delete("/v1/voices/profiles/{profile_id}", dependencies=[Depends(require_api_access)])
+async def delete_voice_profile(profile_id: str):
+    from alpha_engine.voice_cloning import delete_profile
+    delete_profile(profile_id)
+    return {"deleted": profile_id}
+
+
+@app.post("/v1/voices/profiles/{profile_id}/synthesize", dependencies=[Depends(require_api_access)])
+async def synthesize_with_profile_endpoint(profile_id: str, req: VoiceProfileSynthesize):
+    from alpha_engine.voice_cloning import synthesize_with_profile
+    try:
+        audio = await asyncio.get_event_loop().run_in_executor(
+            None, lambda: synthesize_with_profile(profile_id, req.text)
+        )
+        return Response(content=audio, media_type="audio/mpeg")
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=503, detail={"code": "synthesis_failed", "message": str(e)})
+
+
+# ---------------------------------------------------------------------------
+# R-2: AI Director
+# ---------------------------------------------------------------------------
+
+class DirectorPlanRequest(BaseModel):
+    idea: str
+    format_hint: str = "podcast"
+    language: str = "he"
+    duration_minutes: int = Field(default=10, ge=1, le=120)
+
+
+@app.post("/v1/director/plan", dependencies=[Depends(require_api_access)])
+async def director_plan(req: DirectorPlanRequest):
+    from alpha_engine.ai_director import create_plan
+    from dataclasses import asdict as _asdict
+    try:
+        plan = await asyncio.get_event_loop().run_in_executor(
+            None, lambda: create_plan(
+                idea=req.idea, format_hint=req.format_hint,
+                language=req.language, duration_minutes=req.duration_minutes,
+            )
+        )
+        return _asdict(plan)
+    except Exception as e:
+        raise HTTPException(status_code=503, detail={"code": "director_failed", "message": str(e)})
+
+
+# ---------------------------------------------------------------------------
+# R-3: Broadcast Engine
+# ---------------------------------------------------------------------------
+
+class StationCreate(BaseModel):
+    name: str
+    language: str = "he"
+    genre: str = "talk"
+    bitrate_kbps: int = 128
+    icecast_url: str | None = None
+    icecast_mount: str | None = None
+    description: str = ""
+
+
+class PlaylistItemAdd(BaseModel):
+    asset_id: str
+    title: str = ""
+    artist: str = ""
+    duration_s: float | None = None
+
+
+@app.post("/v1/broadcast/stations", dependencies=[Depends(require_api_access)])
+async def create_station(req: StationCreate):
+    from alpha_engine.broadcast_engine import create_station as _create
+    return _create(**req.model_dump()).to_dict()
+
+
+@app.get("/v1/broadcast/stations", dependencies=[Depends(require_api_access)])
+async def list_broadcast_stations():
+    from alpha_engine.broadcast_engine import list_stations
+    return [s.to_dict() for s in list_stations()]
+
+
+@app.delete("/v1/broadcast/stations/{station_id}", dependencies=[Depends(require_api_access)])
+async def delete_broadcast_station(station_id: str):
+    from alpha_engine.broadcast_engine import delete_station
+    delete_station(station_id)
+    return {"deleted": station_id}
+
+
+@app.post("/v1/broadcast/stations/{station_id}/playlist", dependencies=[Depends(require_api_access)])
+async def add_playlist_item(station_id: str, req: PlaylistItemAdd):
+    from alpha_engine.broadcast_engine import add_to_playlist
+    item_id = add_to_playlist(station_id, **req.model_dump())
+    return {"id": item_id}
+
+
+@app.get("/v1/broadcast/stations/{station_id}/playlist", dependencies=[Depends(require_api_access)])
+async def get_station_playlist(station_id: str):
+    from alpha_engine.broadcast_engine import get_playlist
+    return get_playlist(station_id)
+
+
+@app.get("/v1/broadcast/stations/{station_id}/config", dependencies=[Depends(require_api_access)])
+async def get_liquidsoap_config(station_id: str):
+    from alpha_engine.broadcast_engine import generate_liquidsoap_config
+    try:
+        config = generate_liquidsoap_config(station_id)
+        return Response(content=config, media_type="text/plain")
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+# ---------------------------------------------------------------------------
+# R-4: NotebookLM Bridge
+# ---------------------------------------------------------------------------
+
+class NotebookLMExportRequest(BaseModel):
+    title: str
+    transcript: str | None = None
+    script: str | None = None
+    subtitles_srt: str | None = None
+    metadata: dict | None = None
+    notes: str = ""
+
+
+@app.post("/v1/export/notebooklm", dependencies=[Depends(require_api_access)])
+async def export_notebooklm(req: NotebookLMExportRequest):
+    from alpha_engine.notebooklm_bridge import export_for_notebooklm
+    pkg = export_for_notebooklm(**req.model_dump())
+    return Response(
+        content=pkg.zip_bytes,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{pkg.filename}"',
+            "X-File-Count": str(pkg.file_count),
+            "X-Summary": pkg.summary,
+        },
+    )
+
+
+# ---------------------------------------------------------------------------
+# R-5: Noise Profile Learning
+# ---------------------------------------------------------------------------
+
+@app.post("/v1/noise/profiles", dependencies=[Depends(require_api_access)])
+async def create_noise_profile(
+    name: str = Form(...),
+    strength: float = Form(0.95),
+    description: str = Form(""),
+    file: UploadFile = File(...),
+):
+    from alpha_engine.noise_profile import learn_profile
+    audio = await file.read()
+    profile = learn_profile(audio, name=name, strength=strength, description=description)
+    return profile.to_dict()
+
+
+@app.get("/v1/noise/profiles", dependencies=[Depends(require_api_access)])
+async def list_noise_profiles():
+    from alpha_engine.noise_profile import list_profiles
+    return [p.to_dict() for p in list_profiles()]
+
+
+@app.delete("/v1/noise/profiles/{profile_id}", dependencies=[Depends(require_api_access)])
+async def delete_noise_profile(profile_id: str):
+    from alpha_engine.noise_profile import delete_profile
+    delete_profile(profile_id)
+    return {"deleted": profile_id}
+
+
+@app.post("/v1/noise/apply", dependencies=[Depends(require_api_access)])
+async def apply_noise_reduction(
+    strength: float = Form(0.95),
+    file: UploadFile = File(...),
+):
+    from alpha_engine.noise_profile import apply_denoise, FFmpegUnavailable
+    try:
+        audio = await file.read()
+        result = await asyncio.get_event_loop().run_in_executor(
+            None, lambda: apply_denoise(audio, strength=strength)
+        )
+        return Response(content=result, media_type="audio/wav")
+    except FFmpegUnavailable as e:
+        raise HTTPException(status_code=503, detail={"code": "ffmpeg_unavailable", "message": str(e)})
+
+
+# ---------------------------------------------------------------------------
+# R-6: Emotion Analysis
+# ---------------------------------------------------------------------------
+
+class EmotionRequest(BaseModel):
+    text: str
+    language: str = "he"
+
+
+@app.post("/v1/emotion/analyze", dependencies=[Depends(require_api_access)])
+async def analyze_emotion_endpoint(req: EmotionRequest):
+    from alpha_engine.emotion_engine import analyze_emotion
+    result = await asyncio.get_event_loop().run_in_executor(
+        None, lambda: analyze_emotion(req.text, req.language)
+    )
+    return result.to_dict()
+
+
+# ---------------------------------------------------------------------------
+# R-7: Music Composer
+# ---------------------------------------------------------------------------
+
+class MusicComposeRequest(BaseModel):
+    duration_seconds: float = Field(default=30.0, ge=5.0, le=600.0)
+    genre: str = "ambient"
+    volume_db: float = Field(default=-20.0, ge=-40.0, le=0.0)
+    fade_in_s: float = 2.0
+    fade_out_s: float = 3.0
+
+
+@app.get("/v1/music/genres", dependencies=[Depends(require_api_access)])
+async def list_music_genres():
+    from alpha_engine.music_composer import list_genres
+    return list_genres()
+
+
+@app.post("/v1/music/compose", dependencies=[Depends(require_api_access)])
+async def compose_music(req: MusicComposeRequest):
+    from alpha_engine.music_composer import compose, FFmpegUnavailable
+    try:
+        audio = await asyncio.get_event_loop().run_in_executor(
+            None, lambda: compose(
+                duration_seconds=req.duration_seconds,
+                genre=req.genre,
+                volume_db=req.volume_db,
+                fade_in_s=req.fade_in_s,
+                fade_out_s=req.fade_out_s,
+            )
+        )
+        return Response(content=audio, media_type="audio/mpeg")
+    except FFmpegUnavailable as e:
+        raise HTTPException(status_code=503, detail={"code": "ffmpeg_unavailable", "message": str(e)})
+
+
+# ---------------------------------------------------------------------------
+# R-8: Video Factory
+# ---------------------------------------------------------------------------
+
+@app.post("/v1/video/visualizer", dependencies=[Depends(require_api_access)])
+async def video_visualizer(file: UploadFile = File(...)):
+    from alpha_engine.video_factory import create_audio_visualizer, FFmpegUnavailable
+    try:
+        audio = await file.read()
+        result = await asyncio.get_event_loop().run_in_executor(
+            None, lambda: create_audio_visualizer(audio)
+        )
+        return Response(content=result.video_bytes, media_type="video/mp4")
+    except FFmpegUnavailable as e:
+        raise HTTPException(status_code=503, detail={"code": "ffmpeg_unavailable", "message": str(e)})
+
+
+@app.post("/v1/video/assemble", dependencies=[Depends(require_api_access)])
+async def video_assemble(
+    fps: int = Form(24),
+    width: int = Form(1920),
+    height: int = Form(1080),
+    image_duration_s: float = Form(5.0),
+    subtitles_srt: str | None = Form(default=None),
+    audio_file: UploadFile = File(...),
+    images: list[UploadFile] = File(default=[]),
+):
+    from alpha_engine.video_factory import assemble_slideshow, FFmpegUnavailable
+    try:
+        audio = await audio_file.read()
+        image_bytes = [await img.read() for img in images]
+        result = await asyncio.get_event_loop().run_in_executor(
+            None, lambda: assemble_slideshow(
+                audio=audio, images=image_bytes, subtitles_srt=subtitles_srt,
+                fps=fps, width=width, height=height, image_duration_s=image_duration_s,
+            )
+        )
+        return Response(
+            content=result.video_bytes, media_type="video/mp4",
+            headers={"X-Duration": str(result.duration_seconds)},
+        )
+    except FFmpegUnavailable as e:
+        raise HTTPException(status_code=503, detail={"code": "ffmpeg_unavailable", "message": str(e)})
+
+
+# ---------------------------------------------------------------------------
+# R-9: Live Transcription (WebSocket)
+# ---------------------------------------------------------------------------
+
+from fastapi import WebSocket, WebSocketDisconnect
+
+
+@app.websocket("/v1/live/transcription")
+async def live_transcription_ws(websocket: WebSocket):
+    """Stream audio chunks → receive transcription in real time.
+
+    Client sends binary frames; server replies with JSON {"text": "...", "is_final": bool}.
+    Client sends text "STOP" to flush and end the session.
+    """
+    await websocket.accept()
+    buffer = bytearray()
+    try:
+        while True:
+            message = await websocket.receive()
+            if message.get("type") == "websocket.disconnect":
+                break
+            if "bytes" in message and message["bytes"]:
+                buffer.extend(message["bytes"])
+                if len(buffer) >= 32768:
+                    chunk = bytes(buffer)
+                    buffer.clear()
+                    try:
+                        text = await asyncio.get_event_loop().run_in_executor(
+                            None, lambda c=chunk: _transcribe_chunk(c)
+                        )
+                        await websocket.send_json({"text": text, "is_final": False})
+                    except Exception as exc:
+                        await websocket.send_json({"error": str(exc)})
+            elif "text" in message and message.get("text") == "STOP":
+                if buffer:
+                    try:
+                        text = await asyncio.get_event_loop().run_in_executor(
+                            None, lambda c=bytes(buffer): _transcribe_chunk(c)
+                        )
+                        await websocket.send_json({"text": text, "is_final": True})
+                    except Exception as exc:
+                        await websocket.send_json({"error": str(exc), "is_final": True})
+                break
+    except WebSocketDisconnect:
+        pass
+    finally:
+        try:
+            await websocket.close()
+        except Exception:
+            pass
+
+
+def _transcribe_chunk(audio_bytes: bytes) -> str:
+    if settings.openai_api_key:
+        import io
+        from openai import OpenAI
+        client = OpenAI(api_key=settings.openai_api_key)
+        buf = io.BytesIO(audio_bytes)
+        buf.name = "chunk.mp3"
+        resp = client.audio.transcriptions.create(
+            model="gpt-4o-mini-transcribe", file=buf, language="he"
+        )
+        return resp.text or ""
+    return ""
+
