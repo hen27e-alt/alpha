@@ -101,6 +101,29 @@ async def upload_asset(file: UploadFile = File(...)) -> dict:
         await file.close()
 
 
+@router.get("/{asset_id}/verify")
+def verify_asset(asset_id: str) -> dict:
+    """Verify the stored bytes against the checksum recorded at upload time."""
+    with closing(_connect()) as conn:
+        row = conn.execute(
+            "SELECT stored_name, size_bytes, sha256 FROM media_assets WHERE id=?", (asset_id,)
+        ).fetchone()
+    if row is None:
+        raise HTTPException(404, detail={"code": "asset_not_found", "message": "Asset not found."})
+    _, root = _paths()
+    path = root / row["stored_name"]
+    if not path.is_file():
+        return {"id": asset_id, "verified": False, "reason": "file_missing"}
+    digest = hashlib.sha256()
+    size = 0
+    with path.open("rb") as stream:
+        while chunk := stream.read(CHUNK_SIZE):
+            size += len(chunk)
+            digest.update(chunk)
+    verified = size == row["size_bytes"] and digest.hexdigest() == row["sha256"]
+    return {"id": asset_id, "verified": verified, "reason": None if verified else "checksum_mismatch"}
+
+
 @router.get("/{asset_id}/download")
 def download_asset(asset_id: str):
     with closing(_connect()) as conn:
@@ -116,12 +139,31 @@ def download_asset(asset_id: str):
 
 @router.delete("/{asset_id}")
 def delete_asset(asset_id: str) -> dict:
+    """Delete metadata transactionally and retain a recoverable file until commit."""
     with closing(_connect()) as conn:
         row = conn.execute("SELECT stored_name FROM media_assets WHERE id=?", (asset_id,)).fetchone()
         if row is None:
             raise HTTPException(404, detail={"code": "asset_not_found", "message": "Asset not found."})
         _, root = _paths()
-        (root / row["stored_name"]).unlink(missing_ok=True)
-        conn.execute("DELETE FROM media_assets WHERE id=?", (asset_id,))
-        conn.commit()
+        source = root / row["stored_name"]
+        quarantine = root / f".{row['stored_name']}.{uuid.uuid4().hex}.deleting"
+        moved = False
+        try:
+            if source.exists():
+                os.replace(source, quarantine)
+                moved = True
+            conn.execute("DELETE FROM media_assets WHERE id=?", (asset_id,))
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            if moved and quarantine.exists():
+                os.replace(quarantine, source)
+            raise
+        if moved:
+            try:
+                quarantine.unlink(missing_ok=True)
+            except OSError:
+                # The database deletion is committed; a leftover quarantine file
+                # is safe and can be cleaned by a later maintenance task.
+                pass
     return {"deleted": True}
