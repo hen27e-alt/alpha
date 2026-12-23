@@ -14,7 +14,7 @@ from alpha_engine import __version__
 from alpha_engine.config import settings
 from alpha_engine.operations import router as operations_router
 from alpha_engine.media_library import router as assets_router
-from alpha_engine.recording import router as recording_router
+from alpha_engine.recording import router as recording_router\nfrom alpha_engine.jobs import router as jobs_router
 from alpha_engine.providers.local_audio import LocalEngineUnavailable, synthesize_local, transcribe_local
 from alpha_engine.providers.openai_audio import (
     ProviderNotConfigured,
@@ -64,7 +64,7 @@ app = FastAPI(
 )
 app.include_router(operations_router, dependencies=[Depends(require_api_access)])
 app.include_router(assets_router, dependencies=[Depends(require_api_access)])
-app.include_router(recording_router, dependencies=[Depends(require_api_access)])
+app.include_router(recording_router, dependencies=[Depends(require_api_access)])\napp.include_router(jobs_router, dependencies=[Depends(require_api_access)])
 
 
 class SpeechRequest(BaseModel):
