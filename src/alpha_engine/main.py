@@ -16,6 +16,7 @@ from alpha_engine.operations import router as operations_router
 from alpha_engine.media_library import router as assets_router
 from alpha_engine.recording import router as recording_router
 from alpha_engine.jobs import router as jobs_router
+from alpha_engine.worker import start_worker, stop_worker
 from alpha_engine.providers.local_audio import LocalEngineUnavailable, synthesize_local, transcribe_local
 from alpha_engine.providers.openai_audio import (
     ProviderNotConfigured,
@@ -54,7 +55,18 @@ def require_api_access(
         )
 
 
+from contextlib import asynccontextmanager
+
 _is_production = getattr(settings, "environment", "development") == "production"
+
+
+@asynccontextmanager
+async def _lifespan(application):
+    start_worker()
+    yield
+    stop_worker()
+
+
 app = FastAPI(
     title="ALPHA",
     description="Independent audio, speech, and language engine",
@@ -62,6 +74,7 @@ app = FastAPI(
     docs_url=None if _is_production else "/docs",
     redoc_url=None,
     openapi_url=None if _is_production else "/openapi.json",
+    lifespan=_lifespan,
 )
 app.include_router(operations_router, dependencies=[Depends(require_api_access)])
 app.include_router(assets_router, dependencies=[Depends(require_api_access)])
@@ -220,6 +233,172 @@ def create_speech(request: SpeechRequest) -> Response:
     extension = "wav" if settings.speech_provider == "piper" else "mp3"
     media_type = "audio/wav" if extension == "wav" else "audio/mpeg"
     return Response(content=audio, media_type=media_type, headers={"Content-Disposition": f'attachment; filename="alpha-speech.{extension}"'})
+
+
+# ---------------------------------------------------------------------------
+# Audio processing endpoint (FFmpeg-backed)
+# ---------------------------------------------------------------------------
+
+@app.post("/v1/audio/process", dependencies=[Depends(require_api_access)])
+async def process_audio(
+    file: UploadFile = File(...),
+    normalize: bool = Form(default=True),
+    remove_noise: bool = Form(default=False),
+    remove_silence_gaps: bool = Form(default=False),
+    target_lufs: float = Form(default=-16.0),
+) -> Response:
+    max_upload_bytes = getattr(settings, "max_upload_bytes", 25 * 1024 * 1024)
+    content = await file.read(max_upload_bytes + 1)
+    if not content:
+        raise HTTPException(status_code=400, detail={"code": "empty_audio"})
+    try:
+        from alpha_engine.ffmpeg_engine import (
+            normalize_loudness, reduce_noise, remove_silence, FFmpegUnavailable,
+        )
+    except ImportError:
+        raise HTTPException(status_code=503, detail={"code": "ffmpeg_unavailable", "message": "FFmpeg not installed."})
+    try:
+        audio = content
+        if remove_noise:
+            audio = reduce_noise(audio)
+        if remove_silence_gaps:
+            audio = remove_silence(audio)
+        if normalize:
+            audio = normalize_loudness(audio, target_lufs)
+    except FFmpegUnavailable as exc:
+        raise HTTPException(status_code=503, detail={"code": "ffmpeg_unavailable", "message": str(exc)})
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail={"code": "processing_failed", "message": str(exc)})
+    return Response(
+        content=audio, media_type="audio/mpeg",
+        headers={"Content-Disposition": 'attachment; filename="processed.mp3"'},
+    )
+
+
+# ---------------------------------------------------------------------------
+# Speaker diarization (transcription + speaker labels)
+# ---------------------------------------------------------------------------
+
+@app.post("/v1/audio/diarize", dependencies=[Depends(require_api_access)])
+async def diarize_audio(
+    file: UploadFile = File(...),
+    language: str = Form(default="he"),
+    num_speakers: int | None = Form(default=None),
+) -> dict:
+    max_upload_bytes = getattr(settings, "max_upload_bytes", 25 * 1024 * 1024)
+    content = await file.read(max_upload_bytes + 1)
+    if not content:
+        raise HTTPException(status_code=400, detail={"code": "empty_audio"})
+    try:
+        from alpha_engine.diarization import diarize, merge_transcript_with_speakers
+    except ImportError as exc:
+        raise HTTPException(status_code=503, detail={"code": "engine_unavailable", "message": str(exc)})
+    try:
+        transcription = transcribe_audio(
+            file.filename or "audio.bin", content, file.content_type or "audio/mpeg", language,
+        )
+        speaker_segments = diarize(content, file.filename or "audio.bin", num_speakers)
+        segments_with_speakers = merge_transcript_with_speakers(
+            transcription.get("segments", []), speaker_segments,
+        )
+        return {**transcription, "segments": segments_with_speakers, "speakers": speaker_segments}
+    except ProviderNotConfigured:
+        raise HTTPException(status_code=503, detail={"code": "provider_not_configured"})
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail={"code": "diarization_failed", "message": str(exc)})
+
+
+# ---------------------------------------------------------------------------
+# Subtitle generation
+# ---------------------------------------------------------------------------
+
+@app.post("/v1/audio/subtitles", dependencies=[Depends(require_api_access)])
+async def generate_subtitles(
+    file: UploadFile = File(...),
+    format: str = Form(default="srt"),
+    language: str = Form(default="he"),
+) -> Response:
+    if format not in ("srt", "vtt", "json"):
+        raise HTTPException(status_code=422, detail={"code": "invalid_format"})
+    max_upload_bytes = getattr(settings, "max_upload_bytes", 25 * 1024 * 1024)
+    content = await file.read(max_upload_bytes + 1)
+    if not content:
+        raise HTTPException(status_code=400, detail={"code": "empty_audio"})
+    try:
+        from alpha_engine.subtitle import build_subtitles
+        transcription = transcribe_audio(
+            file.filename or "audio.bin", content, file.content_type or "audio/mpeg", language,
+        )
+        subtitles = build_subtitles(transcription.get("segments", []), format)
+        media_types = {"srt": "text/plain", "vtt": "text/vtt", "json": "application/json"}
+        return Response(
+            content=subtitles.encode("utf-8"),
+            media_type=media_types[format],
+            headers={"Content-Disposition": f'attachment; filename="subtitles.{format}"'},
+        )
+    except ProviderNotConfigured:
+        raise HTTPException(status_code=503, detail={"code": "provider_not_configured"})
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail={"code": "subtitle_generation_failed", "message": str(exc)})
+
+
+# ---------------------------------------------------------------------------
+# Script generation
+# ---------------------------------------------------------------------------
+
+class ScriptRequest(BaseModel):
+    type: str = Field(description="voiceover | podcast | radio | story | advertisement")
+    topic: str = Field(min_length=2, max_length=1000)
+    language: str = Field(default="he")
+    duration_minutes: int = Field(default=5, ge=1, le=120)
+    hosts: list[str] = Field(default_factory=list)
+    guest: str | None = None
+    genre: str = Field(default="drama")
+    tone: str = Field(default="professional")
+    audience: str = Field(default="כללי")
+
+
+@app.post("/v1/scripts/generate", dependencies=[Depends(require_api_access)])
+def generate_script(req: ScriptRequest) -> dict:
+    try:
+        from alpha_engine.script_engine import (
+            write_voiceover, write_podcast_episode, write_radio_show,
+            write_story, write_advertisement, ScriptEngineUnavailable,
+        )
+    except ImportError as exc:
+        raise HTTPException(status_code=503, detail={"code": "engine_unavailable"}) from exc
+    try:
+        if req.type == "voiceover":
+            script = write_voiceover(req.topic, req.duration_minutes * 60, req.language, req.tone)
+        elif req.type == "podcast":
+            script = write_podcast_episode(req.topic, req.hosts or ["מנחה"], req.duration_minutes, req.language, req.guest)
+        elif req.type == "radio":
+            script = write_radio_show(req.topic, req.hosts or ["מגיש"], req.duration_minutes, None, req.language)
+        elif req.type == "story":
+            script = write_story(req.topic, req.genre, req.duration_minutes, "קריין", req.language)
+        elif req.type == "advertisement":
+            script = write_advertisement(req.topic, req.audience, req.duration_minutes * 60, req.tone, req.language)
+        else:
+            raise HTTPException(status_code=422, detail={"code": "invalid_type", "message": f"Unknown script type: {req.type}"})
+        return script.to_dict()
+    except ScriptEngineUnavailable as exc:
+        raise HTTPException(status_code=503, detail={"code": "script_engine_unavailable", "message": str(exc)})
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail={"code": "script_generation_failed", "message": str(exc)})
+
+
+# ---------------------------------------------------------------------------
+# Hardware / system status
+# ---------------------------------------------------------------------------
+
+@app.get("/v1/system/hardware", dependencies=[Depends(require_api_access)])
+def system_hardware() -> dict:
+    try:
+        from alpha_engine.hardware import detect, engine_status
+        return {"hardware": detect(), "engines": engine_status()}
+    except Exception as exc:
+        return {"error": str(exc)}
+
 
 # Serve the production-built React application from the same origin as the API.
 _ui_dist = Path(__file__).resolve().parents[2] / "ui" / "dist"
