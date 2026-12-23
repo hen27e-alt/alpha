@@ -1,9 +1,29 @@
 """ALPHA HTTP API with protected production endpoints and local-first audio providers."""
 
 import asyncio
+import collections
 import secrets
+import threading
+import time as _time
 
-from fastapi import Cookie, Depends, FastAPI, File, Form, HTTPException, UploadFile
+try:
+    import structlog
+    structlog.configure(
+        processors=[
+            structlog.stdlib.add_log_level,
+            structlog.stdlib.add_logger_name,
+            structlog.dev.ConsoleRenderer(),
+        ],
+        wrapper_class=structlog.stdlib.BoundLogger,
+        context_class=dict,
+        logger_factory=structlog.stdlib.LoggerFactory(),
+    )
+    _log = structlog.get_logger("alpha.api")
+except ImportError:
+    import logging as _logging
+    _log = _logging.getLogger("alpha.api")
+
+from fastapi import Cookie, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from importlib.util import find_spec
 from pathlib import Path
@@ -24,6 +44,74 @@ from alpha_engine.providers.openai_audio import (
     synthesize_speech,
     transcribe_audio,
 )
+
+# ---------------------------------------------------------------------------
+# Rate limiter — sliding window, per IP
+# ---------------------------------------------------------------------------
+
+class _RateLimiter:
+    """In-memory sliding-window rate limiter."""
+    def __init__(self, max_requests: int = 120, window_s: float = 60.0):
+        self._max = max_requests
+        self._window = window_s
+        self._buckets: dict[str, collections.deque] = {}
+        self._lock = threading.Lock()
+
+    def is_allowed(self, key: str) -> bool:
+        now = _time.monotonic()
+        with self._lock:
+            dq = self._buckets.setdefault(key, collections.deque())
+            while dq and dq[0] < now - self._window:
+                dq.popleft()
+            if len(dq) >= self._max:
+                return False
+            dq.append(now)
+            return True
+
+
+_rate_limiter = _RateLimiter(max_requests=120, window_s=60.0)
+
+
+def _check_rate_limit(request: Request) -> None:
+    ip = request.client.host if request.client else "unknown"
+    if not _rate_limiter.is_allowed(ip):
+        raise HTTPException(
+            status_code=429,
+            detail={"code": "rate_limited", "message": "יותר מדי בקשות. נסה שוב בעוד דקה."},
+        )
+
+
+# ---------------------------------------------------------------------------
+# Upload validation
+# ---------------------------------------------------------------------------
+
+_ALLOWED_AUDIO_TYPES = {
+    "audio/mpeg", "audio/mp3", "audio/wav", "audio/wave", "audio/x-wav",
+    "audio/mp4", "audio/m4a", "audio/x-m4a", "audio/ogg", "audio/webm",
+    "audio/flac", "audio/x-flac", "audio/aac",
+}
+_MAX_AUDIO_MB = 100
+
+
+def _validate_audio_upload(file: UploadFile, content: bytes) -> None:
+    content_type = (file.content_type or "").lower().split(";")[0].strip()
+    if content_type not in _ALLOWED_AUDIO_TYPES and not content_type.startswith("audio/"):
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "invalid_file_type",
+                "message": f"סוג קובץ לא נתמך: {content_type or 'לא ידוע'}",
+                "allowed": sorted(_ALLOWED_AUDIO_TYPES),
+            },
+        )
+    if not content:
+        raise HTTPException(status_code=400, detail={"code": "empty_audio", "message": "הקובץ ריק — הקובץ שהועלה ריק."})
+    if len(content) > _MAX_AUDIO_MB * 1024 * 1024:
+        raise HTTPException(
+            status_code=413,
+            detail={"code": "file_too_large", "message": f"הקובץ גדול מדי. מקסימום {_MAX_AUDIO_MB}MB"},
+        )
+
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -200,7 +288,7 @@ def capabilities() -> dict:
     }
 
 
-@app.post("/v1/audio/transcriptions", dependencies=[Depends(require_api_access)])
+@app.post("/v1/audio/transcriptions", dependencies=[Depends(require_api_access), Depends(_check_rate_limit)])
 async def create_transcription(
     file: UploadFile = File(...),
     language: str | None = Form(default=None),
@@ -214,8 +302,7 @@ async def create_transcription(
 
     max_upload_bytes = getattr(settings, "max_upload_bytes", 25 * 1024 * 1024)
     content = await file.read(max_upload_bytes + 1)
-    if not content:
-        raise HTTPException(status_code=400, detail={"code": "empty_audio", "message": "The uploaded audio file is empty."})
+    _validate_audio_upload(file, content)
     if len(content) > max_upload_bytes:
         raise HTTPException(
             status_code=413,
@@ -238,7 +325,7 @@ async def create_transcription(
     return {**result, "language": result.get("language") or selected_language}
 
 
-@app.post("/v1/audio/speech", dependencies=[Depends(require_api_access)])
+@app.post("/v1/audio/speech", dependencies=[Depends(require_api_access), Depends(_check_rate_limit)])
 def create_speech(request: SpeechRequest) -> Response:
     if not request.text.strip():
         raise HTTPException(status_code=422, detail={"code": "empty_text", "message": "Text must contain non-whitespace characters."})
@@ -260,7 +347,7 @@ def create_speech(request: SpeechRequest) -> Response:
 # Audio processing endpoint (FFmpeg-backed)
 # ---------------------------------------------------------------------------
 
-@app.post("/v1/audio/process", dependencies=[Depends(require_api_access)])
+@app.post("/v1/audio/process", dependencies=[Depends(require_api_access), Depends(_check_rate_limit)])
 async def process_audio(
     file: UploadFile = File(...),
     normalize: bool = Form(default=True),
@@ -296,7 +383,7 @@ async def process_audio(
     )
 
 
-@app.post("/v1/audio/effects", dependencies=[Depends(require_api_access)])
+@app.post("/v1/audio/effects", dependencies=[Depends(require_api_access), Depends(_check_rate_limit)])
 async def apply_effects(
     file: UploadFile = File(...),
     eq_low_db: float = Form(default=0.0),
@@ -467,7 +554,7 @@ def system_hardware() -> dict:
         return {"error": str(exc)}
 
 
-@app.post("/v1/audio/analyze", dependencies=[Depends(require_api_access)])
+@app.post("/v1/audio/analyze", dependencies=[Depends(require_api_access), Depends(_check_rate_limit)])
 async def analyze_audio(file: UploadFile = File(...)) -> dict:
     """Analyze audio: BPM, key, loudness, spectral features."""
     content = await file.read()
