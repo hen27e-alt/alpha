@@ -2,13 +2,28 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import OperationsPanel from "./OperationsPanel";
 import AudioWorkspace from "./AudioWorkspace";
+import AudioProcessingWorkspace from "./AudioProcessingWorkspace";
+import ScriptWorkspace from "./ScriptWorkspace";
+import HardwarePanel from "./HardwarePanel";
+import StoryDayWorkspace from "./StoryDayWorkspace";
+import AudioAnalysisWorkspace from "./AudioAnalysisWorkspace";
+import AudioEffectsWorkspace from "./AudioEffectsWorkspace";
 import RecordingPanel from "./RecordingPanel";
+import VoiceProfilesWorkspace from "./VoiceProfilesWorkspace";
+import AIDirectorWorkspace from "./AIDirectorWorkspace";
+import BroadcastWorkspace from "./BroadcastWorkspace";
+import EmotionWorkspace from "./EmotionWorkspace";
+import MusicComposerWorkspace from "./MusicComposerWorkspace";
+import VideoFactoryWorkspace from "./VideoFactoryWorkspace";
+import ClientPortal from "./ClientPortal";
+import MediaLibraryWorkspace from "./MediaLibraryWorkspace";
+import JobsPanel from "./JobsPanel";
 import {
-  Activity, AudioLines, AudioWaveform, BookOpen, Boxes,
+  Activity, AudioLines, AudioWaveform, BarChart3, BookOpen, Boxes,
   CalendarDays, Check, ChevronLeft, CircleHelp, Clock3, Command,
   FileAudio, FolderKanban, Headphones, LayoutDashboard, Mic2,
-  Music2, RadioTower, Settings2, ShieldCheck, Sparkles, Users2,
-  Volume2, WandSparkles, Waves, Workflow, RefreshCw, LogOut
+  Music2, RadioTower, Settings2, ShieldCheck, Sliders, Sparkles, Users2,
+  Heart, Film, UserCircle, Volume2, WandSparkles, Waves, Workflow, RefreshCw, LogOut
 } from "lucide-react";
 
 type Health = { status: string; service: string; version: string };
@@ -19,7 +34,10 @@ const nav = [
   { id: "overview", label: "מרכז שליטה", icon: LayoutDashboard, group: "ראשי" },
   { id: "voice", label: "אולפן קריינות ודיבוב", icon: Mic2, group: "יצירה" },
   { id: "audio", label: "מעבדת סאונד", icon: AudioWaveform, group: "יצירה" },
+  { id: "effects", label: "אפקטים ואיקוליזציה", icon: Sliders, group: "יצירה" },
   { id: "transcription", label: "תמלול וכתוביות", icon: FileAudio, group: "יצירה" },
+  { id: "analysis", label: "ניתוח אודיו", icon: BarChart3, group: "יצירה" },
+  { id: "storyDay", label: "STORY DAY", icon: WandSparkles, group: "יצירה" },
   { id: "music", label: "מוזיקה וסאונד", icon: Music2, group: "יצירה" },
   { id: "radio", label: "רדיו ושידורים", icon: RadioTower, group: "הפקה" },
   { id: "podcast", label: "פודקאסטים", icon: Headphones, group: "הפקה" },
@@ -27,6 +45,13 @@ const nav = [
   { id: "departments", label: "מחלקות וצוותים", icon: Users2, group: "ניהול" },
   { id: "studios", label: "אולפנים וציוד", icon: Boxes, group: "ניהול" },
   { id: "schedule", label: "יומן והזמנות", icon: CalendarDays, group: "ניהול" },
+  { id: "voiceProfiles", label: "פרופילי קול", icon: UserCircle, group: "יצירה" },
+  { id: "aiDirector", label: "AI Director", icon: Sparkles, group: "יצירה" },
+  { id: "broadcast", label: "שידור רדיו", icon: RadioTower, group: "הפקה" },
+  { id: "emotion", label: "ניתוח רגש", icon: Heart, group: "יצירה" },
+  { id: "musicComposer", label: "מלחין AI", icon: Music2, group: "יצירה" },
+  { id: "videoFactory", label: "מפעל וידאו", icon: Film, group: "הפקה" },
+  { id: "clientPortal", label: "פורטל לקוחות", icon: Users2, group: "ניהול" },
   { id: "settings", label: "הגדרות מערכת", icon: Settings2, group: "מערכת" }
 ];
 
@@ -201,6 +226,8 @@ export default function App() {
               <div className="status-card"><div className="card-top"><span>תמלול דיבור</span><FileAudio size={17}/></div><div className="status-value">{transcription?.available ? "מוגדר" : "לא מוגדר"}</div><div className="status-foot">{transcription?.provider ?? "מנוע תמלול טרם חובר"}</div></div>
               <div className="status-card"><div className="card-top"><span>יצירת דיבור</span><Volume2 size={17}/></div><div className="status-value">{speech?.available ? "מוגדר" : "לא מוגדר"}</div><div className="status-foot">{speech?.provider ?? "מנוע קריינות טרם חובר"}</div></div>
               <div className="status-card"><div className="card-top"><span>ממשק שפה</span><BookOpen size={17}/></div><div className="status-value">עברית · RTL</div><div className="status-foot">ממשק ראשי בעברית</div></div>
+              <div className="status-card" style={{ cursor: "pointer" }} onClick={() => setActive("audio")}><div className="card-top"><span>עיבוד אודיו</span><AudioWaveform size={17}/></div><div className="status-value">{capabilities["audio.processing"]?.available ? "זמין" : "FFmpeg"}</div><div className="status-foot">ניקוי · נרמול · המרה</div></div>
+              <div className="status-card" style={{ cursor: "pointer" }} onClick={() => setActive("voice")}><div className="card-top"><span>כתיבת תסריטים</span><Sparkles size={17}/></div><div className="status-value">{capabilities["script.generation"]?.available !== false ? "AI Writer" : "לא זמין"}</div><div className="status-foot">קריינות · פודקאסט · רדיו</div></div>
             </section>
 
             <div className="section-heading modules-heading"><div><div className="section-kicker">PRODUCTION WORKSPACES</div><h2>סביבות העבודה</h2></div><span className="muted-count">11 סביבות עבודה</span></div>
@@ -210,7 +237,23 @@ export default function App() {
             <footer className="footer-note"><span className="footer-mark"><AudioLines size={15}/></span><span>ALPHA is an independent production system. NEXUS connects through a versioned API.</span><span className="build-label">FOUNDATION BUILD</span></footer>
           </> : <section className="module-view">
             <div className="module-view-head"><div className="module-icon large">{ActiveIcon && <ActiveIcon size={24}/>}</div><div><div className="section-kicker">ALPHA WORKSPACE</div><h1>{activeModule?.title}</h1><p>{activeModule?.subtitle}</p></div></div>
-            {["voice", "transcription"].includes(active) ? <AudioWorkspace workspace={active as "voice" | "transcription"} /> : ["departments", "studios", "schedule", "projects"].includes(active) ? <><OperationsPanel workspace={active} />{active === "projects" && <RecordingPanel />}</> : <>
+            {["voice", "transcription"].includes(active) ? <AudioWorkspace workspace={active as "voice" | "transcription"} /> :
+             active === "audio" ? <AudioProcessingWorkspace /> :
+             active === "effects" ? <AudioEffectsWorkspace /> :
+             active === "analysis" ? <AudioAnalysisWorkspace /> :
+             active === "storyDay" ? <StoryDayWorkspace /> :
+             ["podcast", "radio", "music"].includes(active) ? <ScriptWorkspace /> :
+             active === "settings" ? <HardwarePanel /> :
+             active === "voiceProfiles" ? <VoiceProfilesWorkspace /> :
+             active === "aiDirector" ? <AIDirectorWorkspace /> :
+             active === "broadcast" ? <BroadcastWorkspace /> :
+             active === "emotion" ? <EmotionWorkspace /> :
+             active === "musicComposer" ? <MusicComposerWorkspace /> :
+             active === "videoFactory" ? <VideoFactoryWorkspace /> :
+             active === "clientPortal" ? <ClientPortal /> :
+             active === "library" ? <MediaLibraryWorkspace /> :
+             active === "jobs" ? <JobsPanel /> :
+             ["departments", "studios", "schedule", "projects"].includes(active) ? <><OperationsPanel workspace={active} />{active === "projects" && <RecordingPanel />}</> : <>
               <div className="workspace-banner"><div className="banner-icon"><WandSparkles size={22}/></div><div><strong>סביבת העבודה בתהליך חיבור למנועים</strong><span>הרכיבים מוצגים כמפת יכולות. פעולות יופעלו רק לאחר חיבור מנוע ובדיקת תקינות.</span></div><span className="planned-tag">בפיתוח</span></div>
               <div className="section-heading"><div><div className="section-kicker">WORKSPACE COMPONENTS</div><h2>רכיבי הסביבה</h2></div></div>
               <div className="feature-list">{activeModule?.items.map((item, i) => <div className="feature-row" key={item}><div className="feature-number">{String(i + 1).padStart(2, "0")}</div><span>{item}</span><span className="feature-state">בתכנון</span></div>)}</div>

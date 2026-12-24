@@ -4,9 +4,9 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   server: {
-    host: "127.0.0.1",
+    host: "0.0.0.0",
     port: 5173,
-    strictPort: true,
+    strictPort: false,
     proxy: {
       "/health": { target: "http://127.0.0.1:8101", changeOrigin: false },
       "/auth": { target: "http://127.0.0.1:8101", changeOrigin: false },

@@ -52,14 +52,28 @@ def transcribe_local(content: bytes, language: str | None = None) -> dict:
             language=language,
             beam_size=5,
             vad_filter=True,
+            word_timestamps=True,
             condition_on_previous_text=True,
         )
         parts = []
+        all_words = []
         for segment in segments:
+            word_list = []
+            if hasattr(segment, "words") and segment.words:
+                for w in segment.words:
+                    word_entry = {
+                        "word": w.word.strip(),
+                        "start": round(float(w.start), 3),
+                        "end": round(float(w.end), 3),
+                        "probability": round(float(w.probability), 4),
+                    }
+                    word_list.append(word_entry)
+                    all_words.append(word_entry)
             parts.append({
                 "start": round(float(segment.start), 3),
                 "end": round(float(segment.end), 3),
                 "text": segment.text.strip(),
+                "words": word_list,
             })
         return {
             "text": " ".join(part["text"] for part in parts).strip(),
@@ -67,6 +81,7 @@ def transcribe_local(content: bytes, language: str | None = None) -> dict:
             "language_probability": round(float(info.language_probability), 4),
             "duration": round(float(info.duration), 3),
             "segments": parts,
+            "words": all_words,
             "provider": "faster-whisper",
             "model": settings.local_whisper_model,
         }

@@ -28,6 +28,15 @@ class Settings:
     local_whisper_device: str = os.getenv("ALPHA_LOCAL_WHISPER_DEVICE", "cuda")
     local_whisper_compute_type: str = os.getenv("ALPHA_LOCAL_WHISPER_COMPUTE_TYPE", "float16")
     piper_model_path: str = os.getenv("ALPHA_PIPER_MODEL", "")
+    huggingface_token: str = os.getenv("HUGGINGFACE_TOKEN", "").strip()
+    # Cost controls — prevent accidental OpenAI spend
+    max_concurrent_openai_jobs: int = int(os.getenv("ALPHA_MAX_CONCURRENT_OPENAI_JOBS", "2"))
+    openai_monthly_budget_usd: float = float(os.getenv("ALPHA_OPENAI_MONTHLY_BUDGET_USD", "0"))
+    # Worker
+    worker_max_concurrent: int = int(os.getenv("ALPHA_WORKER_MAX_CONCURRENT", "4"))
+    worker_poll_interval: float = float(os.getenv("ALPHA_WORKER_POLL_INTERVAL", "2.0"))
+    # Media storage
+    media_root: str = os.getenv("ALPHA_MEDIA_ROOT", "media/assets")
 
 
 settings = Settings()
