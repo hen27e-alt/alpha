@@ -16,6 +16,8 @@ import EmotionWorkspace from "./EmotionWorkspace";
 import MusicComposerWorkspace from "./MusicComposerWorkspace";
 import VideoFactoryWorkspace from "./VideoFactoryWorkspace";
 import ClientPortal from "./ClientPortal";
+import MediaLibraryWorkspace from "./MediaLibraryWorkspace";
+import JobsPanel from "./JobsPanel";
 import {
   Activity, AudioLines, AudioWaveform, BarChart3, BookOpen, Boxes,
   CalendarDays, Check, ChevronLeft, CircleHelp, Clock3, Command,
@@ -249,6 +251,8 @@ export default function App() {
              active === "musicComposer" ? <MusicComposerWorkspace /> :
              active === "videoFactory" ? <VideoFactoryWorkspace /> :
              active === "clientPortal" ? <ClientPortal /> :
+             active === "library" ? <MediaLibraryWorkspace /> :
+             active === "jobs" ? <JobsPanel /> :
              ["departments", "studios", "schedule", "projects"].includes(active) ? <><OperationsPanel workspace={active} />{active === "projects" && <RecordingPanel />}</> : <>
               <div className="workspace-banner"><div className="banner-icon"><WandSparkles size={22}/></div><div><strong>סביבת העבודה בתהליך חיבור למנועים</strong><span>הרכיבים מוצגים כמפת יכולות. פעולות יופעלו רק לאחר חיבור מנוע ובדיקת תקינות.</span></div><span className="planned-tag">בפיתוח</span></div>
               <div className="section-heading"><div><div className="section-kicker">WORKSPACE COMPONENTS</div><h2>רכיבי הסביבה</h2></div></div>

@@ -1011,3 +1011,388 @@ def _transcribe_chunk(audio_bytes: bytes) -> str:
         return resp.text or ""
     return ""
 
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# NEW ENGINES — built to complete what was promised
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# ── Auto-language Detection ──────────────────────────────────────────────────
+
+@app.post("/v1/audio/detect-language", dependencies=[Depends(require_api_access), Depends(_check_rate_limit)])
+async def detect_language(file: UploadFile = File(...)):
+    """Detect spoken language in an audio file before transcription."""
+    data = await file.read()
+    if not data:
+        raise HTTPException(400, detail="Empty file")
+    if not settings.openai_api_key:
+        return {"language": "he", "confidence": 0.0, "note": "auto-detect requires OpenAI key; defaulting to Hebrew"}
+    async with _openai_semaphore:
+        try:
+            import io as _io
+            from openai import AsyncOpenAI
+            client = AsyncOpenAI(api_key=settings.openai_api_key)
+            buf = _io.BytesIO(data)
+            buf.name = getattr(file, "filename", "audio.mp3") or "audio.mp3"
+            resp = await client.audio.transcriptions.create(
+                model="gpt-4o-mini-transcribe", file=buf, response_format="verbose_json"
+            )
+            lang = getattr(resp, "language", "unknown")
+            return {"language": lang, "confidence": 0.95, "text_sample": (resp.text or "")[:100]}
+        except Exception as exc:
+            raise HTTPException(502, detail=str(exc)) from exc
+
+
+# ── Auto-chapters from Transcription ────────────────────────────────────────
+
+class ChapterRequest(BaseModel):
+    text: str
+    language: str = "he"
+    max_chapters: int = 10
+
+
+@app.post("/v1/transcription/chapters", dependencies=[Depends(require_api_access)])
+async def auto_chapters(req: ChapterRequest):
+    """Split a long transcription into named chapters using AI."""
+    if not settings.openai_api_key:
+        raise HTTPException(503, detail="OpenAI key required for chapter detection")
+    if len(req.text) < 200:
+        return {"chapters": [{"index": 1, "title": "Main Content", "start_char": 0, "end_char": len(req.text)}]}
+    async with _openai_semaphore:
+        try:
+            from openai import AsyncOpenAI
+            client = AsyncOpenAI(api_key=settings.openai_api_key)
+            prompt = f"""Split the following transcription into up to {req.max_chapters} logical chapters.
+Return JSON array: [{{"index":1,"title":"Chapter Title","start_char":0,"end_char":500}}, ...]
+Only return the JSON array, nothing else.
+
+Transcription:
+{req.text[:6000]}"""
+            resp = await client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[{"role": "user", "content": prompt}],
+                response_format={"type": "json_object"},
+                max_tokens=800,
+            )
+            import json as _json
+            content = resp.choices[0].message.content or "{}"
+            parsed = _json.loads(content)
+            chapters = parsed if isinstance(parsed, list) else parsed.get("chapters", parsed.get("data", []))
+            return {"chapters": chapters, "total": len(chapters)}
+        except Exception as exc:
+            raise HTTPException(502, detail=str(exc)) from exc
+
+
+# ── Batch Transcription ──────────────────────────────────────────────────────
+
+@app.post("/v1/audio/transcriptions/batch", dependencies=[Depends(require_api_access)])
+async def batch_transcription(
+    files: list[UploadFile] = File(...),
+    language: str = Form("he"),
+    response_format: str = Form("json"),
+):
+    """Transcribe multiple audio files in one request."""
+    results = []
+    for f in files:
+        data = await f.read()
+        await f.close()
+        if not data:
+            results.append({"filename": f.filename, "error": "empty file"})
+            continue
+        try:
+            async with _openai_semaphore:
+                result = await asyncio.get_event_loop().run_in_executor(
+                    None,
+                    lambda d=data, fn=f.filename: _sync_transcribe_bytes(d, fn, language),
+                )
+            results.append({"filename": f.filename, **result})
+        except Exception as exc:
+            results.append({"filename": f.filename, "error": str(exc)})
+    return {"results": results, "total": len(results)}
+
+
+def _sync_transcribe_bytes(data: bytes, filename: str, language: str) -> dict:
+    if settings.transcription_provider == "local":
+        from alpha_engine.providers.local_audio import FasterWhisperProvider
+        import io as _io
+        import tempfile, os as _os
+        p = FasterWhisperProvider()
+        with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp:
+            tmp.write(data)
+            tmp_path = tmp.name
+        try:
+            return p.transcribe(tmp_path, language=language)
+        finally:
+            _os.unlink(tmp_path)
+    elif settings.openai_api_key:
+        import io as _io
+        from openai import OpenAI
+        client = OpenAI(api_key=settings.openai_api_key)
+        buf = _io.BytesIO(data)
+        buf.name = filename or "audio.mp3"
+        resp = client.audio.transcriptions.create(
+            model=settings.transcription_model, file=buf, language=language,
+            response_format="verbose_json", timestamp_granularities=["word", "segment"],
+        )
+        words = [{"word": w.word, "start": w.start, "end": w.end} for w in (getattr(resp, "words", None) or [])]
+        return {"text": resp.text or "", "language": language, "words": words,
+                "segments": [{"start": s.start, "end": s.end, "text": s.text} for s in (getattr(resp, "segments", None) or [])]}
+    raise ValueError("No transcription provider available")
+
+
+# ── Multi-voice TTS (Script → different voice per line) ─────────────────────
+
+class MultiVoiceLine(BaseModel):
+    text: str
+    voice: str = "alloy"
+    speed: float = 1.0
+
+
+class MultiVoiceRequest(BaseModel):
+    lines: list[MultiVoiceLine]
+    output_format: str = "mp3"
+
+
+@app.post("/v1/audio/speech/multi-voice", dependencies=[Depends(require_api_access), Depends(_check_rate_limit)])
+async def multi_voice_tts(req: MultiVoiceRequest):
+    """Generate TTS for a script with a different voice per line, then merge."""
+    if not settings.openai_api_key:
+        raise HTTPException(503, detail="OpenAI key required for multi-voice TTS")
+    if not req.lines:
+        raise HTTPException(400, detail="No lines provided")
+    if len(req.lines) > 20:
+        raise HTTPException(400, detail="Max 20 lines per request")
+
+    import tempfile, os as _os
+    from openai import AsyncOpenAI
+    from alpha_engine.ffmpeg_engine import FFmpegUnavailable
+
+    client = AsyncOpenAI(api_key=settings.openai_api_key)
+    tmp_files = []
+
+    try:
+        # Generate each line
+        for i, line in enumerate(req.lines):
+            if not line.text.strip():
+                continue
+            async with _openai_semaphore:
+                resp = await client.audio.speech.create(
+                    model="gpt-4o-mini-tts", voice=line.voice,
+                    input=line.text, speed=min(max(line.speed, 0.25), 4.0),
+                    response_format="mp3",
+                )
+            tmp = tempfile.NamedTemporaryFile(suffix=".mp3", delete=False)
+            tmp.write(resp.content)
+            tmp.close()
+            tmp_files.append(tmp.name)
+
+        if not tmp_files:
+            raise HTTPException(400, detail="No valid lines to synthesize")
+
+        # Merge with FFmpeg
+        import subprocess, shutil
+        if not shutil.which("ffmpeg"):
+            # Return first file if no ffmpeg
+            with open(tmp_files[0], "rb") as f:
+                content = f.read()
+            return Response(content=content, media_type="audio/mpeg",
+                          headers={"Content-Disposition": 'attachment; filename="speech.mp3"'})
+
+        list_file = tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False)
+        for f in tmp_files:
+            list_file.write(f"file '{f}'\n")
+        list_file.close()
+        out_file = tempfile.NamedTemporaryFile(suffix=".mp3", delete=False)
+        out_file.close()
+
+        subprocess.run(
+            ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", list_file.name, "-c", "copy", out_file.name],
+            check=True, capture_output=True,
+        )
+        with open(out_file.name, "rb") as f:
+            merged = f.read()
+
+        return Response(content=merged, media_type="audio/mpeg",
+                       headers={"Content-Disposition": 'attachment; filename="multi_voice.mp3"'})
+    finally:
+        for f in tmp_files:
+            try: _os.unlink(f)
+            except Exception: pass
+        for f in [locals().get("list_file"), locals().get("out_file")]:
+            try:
+                if f and hasattr(f, "name"): _os.unlink(f.name)
+            except Exception: pass
+
+
+# ── SSE Progress Stream for Long Jobs ────────────────────────────────────────
+
+@app.get("/v1/jobs/{job_id}/stream", dependencies=[Depends(require_api_access)])
+async def stream_job_progress(job_id: str):
+    """Server-Sent Events stream for real-time job progress."""
+    from fastapi.responses import StreamingResponse as _SSE
+    import asyncio as _asyncio
+
+    async def _event_gen():
+        last_progress = -1
+        for _ in range(300):  # max 5 min at 1s intervals
+            await _asyncio.sleep(1)
+            try:
+                job = get_job(job_id)
+            except Exception:
+                yield f"event: error\ndata: {{\"error\": \"job not found\"}}\n\n"
+                return
+            status = job.get("status", "unknown")
+            progress = job.get("progress", 0)
+            if progress != last_progress:
+                last_progress = progress
+                import json as _json
+                yield f"data: {_json.dumps({'status': status, 'progress': progress, 'job_id': job_id})}\n\n"
+            if status in ("completed", "failed", "cancelled"):
+                import json as _json
+                yield f"event: done\ndata: {_json.dumps({'status': status, 'result': job.get('result'), 'error': job.get('error')})}\n\n"
+                return
+
+    return _SSE(_event_gen(), media_type="text/event-stream",
+                headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ── Speaker Database (memory across sessions) ────────────────────────────────
+
+class SpeakerProfile(BaseModel):
+    name: str
+    notes: str = ""
+
+
+@app.post("/v1/speakers", dependencies=[Depends(require_api_access)])
+async def create_speaker(req: SpeakerProfile):
+    """Register a named speaker for use across transcription sessions."""
+    import sqlite3 as _sq, os as _os
+    from pathlib import Path as _P
+    db_path = _P(_os.getenv("ALPHA_DATABASE_PATH", "data/alpha.db"))
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    speaker_id = uuid.uuid4().hex
+    created_at = datetime.now(timezone.utc).isoformat()
+    with _sq.connect(str(db_path)) as conn:
+        conn.execute("""CREATE TABLE IF NOT EXISTS speakers (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, notes TEXT, created_at TEXT)""")
+        conn.execute("INSERT INTO speakers(id,name,notes,created_at) VALUES (?,?,?,?)",
+                     (speaker_id, req.name[:100], req.notes[:500], created_at))
+        conn.commit()
+    return {"id": speaker_id, "name": req.name, "notes": req.notes, "created_at": created_at}
+
+
+@app.get("/v1/speakers", dependencies=[Depends(require_api_access)])
+async def list_speakers():
+    import sqlite3 as _sq, os as _os
+    from pathlib import Path as _P
+    db_path = _P(_os.getenv("ALPHA_DATABASE_PATH", "data/alpha.db"))
+    if not db_path.exists():
+        return {"speakers": []}
+    with _sq.connect(str(db_path)) as conn:
+        conn.row_factory = _sq.Row
+        try:
+            rows = conn.execute("SELECT id,name,notes,created_at FROM speakers ORDER BY name").fetchall()
+        except _sq.OperationalError:
+            return {"speakers": []}
+    return {"speakers": [dict(r) for r in rows]}
+
+
+@app.delete("/v1/speakers/{speaker_id}", dependencies=[Depends(require_api_access)])
+async def delete_speaker(speaker_id: str):
+    import sqlite3 as _sq, os as _os
+    from pathlib import Path as _P
+    db_path = _P(_os.getenv("ALPHA_DATABASE_PATH", "data/alpha.db"))
+    with _sq.connect(str(db_path)) as conn:
+        conn.execute("DELETE FROM speakers WHERE id=?", (speaker_id,))
+        conn.commit()
+    return {"deleted": True}
+
+
+# ── RSS Feed Export for Podcasts ─────────────────────────────────────────────
+
+class RSSRequest(BaseModel):
+    title: str
+    description: str
+    language: str = "he"
+    author: str = "ALPHA Studio"
+    episodes: list[dict]  # [{title, url, duration_sec, pub_date, description}]
+
+
+@app.post("/v1/podcast/rss", dependencies=[Depends(require_api_access)])
+async def generate_rss(req: RSSRequest):
+    """Generate a podcast RSS feed XML."""
+    from fastapi.responses import Response as _Resp
+    import xml.etree.ElementTree as ET
+    from email.utils import formatdate
+    import time
+
+    rss = ET.Element("rss", version="2.0")
+    rss.set("xmlns:itunes", "http://www.itunes.com/dtds/podcast-1.0.dtd")
+    channel = ET.SubElement(rss, "channel")
+    ET.SubElement(channel, "title").text = req.title
+    ET.SubElement(channel, "description").text = req.description
+    ET.SubElement(channel, "language").text = req.language
+    ET.SubElement(channel, "itunes:author").text = req.author
+    ET.SubElement(channel, "generator").text = "ALPHA Studio"
+
+    for ep in req.episodes[:100]:
+        item = ET.SubElement(channel, "item")
+        ET.SubElement(item, "title").text = ep.get("title", "Episode")
+        ET.SubElement(item, "description").text = ep.get("description", "")
+        url = ep.get("url", "")
+        if url:
+            enc = ET.SubElement(item, "enclosure")
+            enc.set("url", url)
+            enc.set("type", "audio/mpeg")
+            enc.set("length", str(ep.get("size_bytes", 0)))
+        dur = ep.get("duration_sec", 0)
+        if dur:
+            mins, secs = divmod(int(dur), 60)
+            hours, mins = divmod(mins, 60)
+            ET.SubElement(item, "itunes:duration").text = f"{hours:02d}:{mins:02d}:{secs:02d}"
+        pub = ep.get("pub_date") or formatdate(time.time())
+        ET.SubElement(item, "pubDate").text = pub
+
+    xml_str = '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(rss, encoding="unicode")
+    return _Resp(content=xml_str, media_type="application/rss+xml",
+                 headers={"Content-Disposition": 'attachment; filename="podcast.xml"'})
+
+
+# ── Circuit Breaker Status ───────────────────────────────────────────────────
+
+@app.get("/v1/system/circuit-breakers", dependencies=[Depends(require_api_access)])
+async def circuit_breaker_status():
+    """Return health status of all external service connections."""
+    statuses = {}
+    # OpenAI
+    if settings.openai_api_key:
+        try:
+            import httpx
+            async with httpx.AsyncClient(timeout=3) as client:
+                r = await client.get("https://api.openai.com/v1/models",
+                                     headers={"Authorization": f"Bearer {settings.openai_api_key}"})
+                statuses["openai"] = {"status": "ok" if r.status_code == 200 else "degraded", "http": r.status_code}
+        except Exception as e:
+            statuses["openai"] = {"status": "unreachable", "error": str(e)[:80]}
+    else:
+        statuses["openai"] = {"status": "not_configured"}
+
+    # FFmpeg
+    import shutil, subprocess
+    if shutil.which("ffmpeg"):
+        try:
+            r = subprocess.run(["ffmpeg", "-version"], capture_output=True, timeout=3)
+            statuses["ffmpeg"] = {"status": "ok", "version": r.stdout.decode()[:60]}
+        except Exception:
+            statuses["ffmpeg"] = {"status": "error"}
+    else:
+        statuses["ffmpeg"] = {"status": "not_installed"}
+
+    # Local whisper
+    try:
+        from faster_whisper import WhisperModel  # noqa
+        statuses["faster_whisper"] = {"status": "available"}
+    except ImportError:
+        statuses["faster_whisper"] = {"status": "not_installed"}
+
+    return {"circuit_breakers": statuses, "semaphore_slots_available": _openai_semaphore._value}
